@@ -1,0 +1,88 @@
+name: Release & Deploy
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Sync package version from Release tag
+        if: ${{ github.event_name == 'release' }}
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          VERSION="${TAG#v}"
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      - run: pnpm check
+
+      - name: Generate wrangler.jsonc from repository variables
+        if: ${{ hashFiles('wrangler.jsonc') == '' }}
+        env:
+          MSHARE_DOMAIN: ${{ vars.MSHARE_DOMAIN }}
+          MSHARE_KV_ID: ${{ vars.MSHARE_KV_ID }}
+          MSHARE_R2_BUCKET: ${{ vars.MSHARE_R2_BUCKET || 'mshare-assets' }}
+        run: |
+          if [ -z "$MSHARE_DOMAIN" ] || [ -z "$MSHARE_KV_ID" ]; then
+            echo "Missing required repo variables: MSHARE_DOMAIN and MSHARE_KV_ID" >&2
+            exit 1
+          fi
+          cat > wrangler.jsonc <<EOF
+          {
+            "name": "mshare",
+            "main": "worker/src/index.ts",
+            "compatibility_date": "2026-12-11",
+            "workers_dev": false,
+            "routes": [
+              {
+                "pattern": "${MSHARE_DOMAIN}",
+                "custom_domain": true
+              }
+            ],
+            "kv_namespaces": [
+              {
+                "binding": "SHARES_KV",
+                "id": "${MSHARE_KV_ID}"
+              }
+            ],
+            "r2_buckets": [
+              {
+                "binding": "ASSETS_R2",
+                "bucket_name": "${MSHARE_R2_BUCKET}"
+              }
+            ]
+          }
+          EOF
+
+      - name: Deploy Cloudflare Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+
+      - name: Publish CLI to npm
+        if: ${{ github.event_name == 'release' }}
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
