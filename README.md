@@ -17,7 +17,7 @@
     <img src="https://github.com/minorcell/mshare/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
   <a href="https://codecov.io/gh/minorcell/mshare">
-    <img src="https://codecov.io/gh/minorcell/mshare/graph/badge.svg" alt="Codecov" />
+    <img src="https://codecov.io/gh/minorcell/mshare/graph/badge.svg?token=CRcjaSgraI" alt="Codecov" />
   </a>
   <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Cloudflare-Workers%20%2B%20R2%20%2B%20KV-F38020?logo=cloudflare&logoColor=white" alt="Cloudflare" />
