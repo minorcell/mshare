@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/mshare">
-    <img src="https://img.shields.io/npm/v/mshare?color=18181B" alt="npm" />
+  <a href="https://www.npmjs.com/package/@minorcell/mshare">
+    <img src="https://img.shields.io/npm/v/@minorcell/mshare?color=18181B" alt="npm" />
   </a>
   <a href="https://github.com/minorcell/mshare/actions/workflows/ci.yml">
     <img src="https://github.com/minorcell/mshare/actions/workflows/ci.yml/badge.svg" alt="CI" />
@@ -45,7 +45,7 @@
 
 ```bash
 # 安装并登录自托管网关（配置保存在 ~/.config/mshare/config.json）
-npm install -g mshare
+npm install -g @minorcell/mshare
 mshare login --url https://share.example.com --token <ADMIN_TOKEN>
 
 # 发布目录或单文件 HTML（默认 token 模式 + 7 天自动过期）

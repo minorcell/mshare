@@ -1,5 +1,5 @@
 {
-  "name": "mshare",
+  "name": "@minorcell/mshare",
   "version": "0.1.0",
   "description": "Self-hosted Cloudflare Workers + R2 + KV controlled static sharing gateway and CLI",
   "keywords": [
@@ -15,10 +15,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/minorcell/mshare.git"
+    "url": "git+https://github.com/minorcell/mshare.git"
   },
   "bin": {
-    "mshare": "./dist/cli/src/index.js"
+    "mshare": "dist/cli/src/index.js"
   },
   "files": [
     "dist/cli",
