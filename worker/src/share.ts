@@ -21,7 +21,7 @@ export interface ShareRecord {
 }
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$|^[a-z0-9]$/;
-const RESERVED_SLUGS = new Set(["_portal", "_admin", "healthz", "favicon.ico", "robots.txt"]);
+const RESERVED_SLUGS = new Set(["api", "healthz", "favicon.ico", "robots.txt"]);
 const KV_PREFIX = "share:";
 
 /** 校验 slug 合法性：仅允许小写字母、数字与短横线，禁止保留路径 */

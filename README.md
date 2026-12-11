@@ -35,7 +35,7 @@
 - **统一网关托管**：所有内部 Demo 与分析 HTML 共用唯一 Cloudflare Worker，按路径 `https://<your-domain>/<slug>/` 分发，零重复建站成本。
 - **默认受控访问**：支持 `token`（链接免密直达）、`password`（口令页进入）与显式 `public` 三种模式，默认开启 `7d` 自动过期与一键下线。
 - **版本化发布**：每次发布生成独立 R2 版本目录，KV 原子切换生效版本，更新不中断在线访问。
-- **三种交互入口**：同时提供终端 **CLI**、AI **Agent Skill** 与内嵌的 **简易管理 Portal**（`/_portal`）。
+- **三种交互入口**：同时提供终端 **CLI**、AI **Agent Skill** 与内嵌的 **简易管理 Portal**（`/`）。
 
 ---
 
@@ -76,7 +76,7 @@ npx skills add minorcell/mshare
 
 ### 3. 简易管理 Portal
 
-访问 `https://<your-domain>/_portal`，使用 `ADMIN_TOKEN` 登录后可查看全部 `slug` 状态（在线 / 已过期 / 已下线）、访问模式、过期时间与访问次数，并支持一键复制带口令链接、续期 7 天、轮换口令、启停与删除。
+访问 `https://<your-domain>/`，使用 `ADMIN_TOKEN` 登录后可查看全部 `slug` 状态（在线 / 已过期 / 已下线）、访问模式、过期时间与访问次数，并支持一键复制带口令链接、续期 7 天、轮换口令、启停与删除。
 
 ---
 

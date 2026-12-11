@@ -65,7 +65,7 @@ function createTestEnv(): Env {
 }
 
 describe("worker index", () => {
-  it("处理 /healthz、/robots.txt、/_portal 与根路径", async () => {
+  it("处理 /healthz、/robots.txt 与根路径管理 Portal", async () => {
     const env = createTestEnv();
 
     const health = await worker.fetch(new Request(`${ORIGIN}/healthz`), env);
@@ -76,23 +76,16 @@ describe("worker index", () => {
     expect(robots.status).toBe(200);
     expect(await robots.text()).toBe("User-agent: *\nDisallow: /\n");
 
-    const portal1 = await handleFetch(new Request(`${ORIGIN}/_portal`), env, NOW_MS);
-    expect(portal1.status).toBe(200);
-    expect(await portal1.text()).toContain("mshare 分享管理");
-
-    const portal2 = await handleFetch(new Request(`${ORIGIN}/_portal/`), env, NOW_MS);
-    expect(portal2.status).toBe(200);
-
-    const root = await handleFetch(new Request(`${ORIGIN}/`), env, NOW_MS);
-    expect(root.status).toBe(404);
-    expect(await root.text()).toBe("mshare gateway");
-    expect(root.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    const portal = await handleFetch(new Request(`${ORIGIN}/`), env, NOW_MS);
+    expect(portal.status).toBe(200);
+    expect(await portal.text()).toContain("mshare 分享管理");
+    expect(portal.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   });
 
-  it("将 /_admin/api/* 路由转发至管理处理器", async () => {
+  it("将 /api/* 路由转发至管理处理器", async () => {
     const env = createTestEnv();
     const res = await handleFetch(
-      new Request(`${ORIGIN}/_admin/api/shares`, {
+      new Request(`${ORIGIN}/api/shares`, {
         headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
       }),
       env,

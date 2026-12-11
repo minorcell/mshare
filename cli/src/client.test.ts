@@ -43,7 +43,7 @@ describe("MshareClient", () => {
     await client.uploadFile("demo", "r_1", file);
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      "https://share.example.com/_admin/api/shares/demo/revisions/r_1/files/assets/app.js",
+      "https://share.example.com/api/shares/demo/revisions/r_1/files/assets/app.js",
       expect.objectContaining({
         method: "PUT",
         headers: {
