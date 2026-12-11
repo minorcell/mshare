@@ -33,6 +33,9 @@ function jsonResponse(data: unknown, status = 200): Response {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex, nofollow",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     },
   });
 }
@@ -77,7 +80,7 @@ function isValidMode(mode: unknown): mode is ShareMode {
   return mode === "token" || mode === "password" || mode === "public";
 }
 
-/** 处理 /_admin/api/* 全部管理请求 */
+/** 处理 /api/* 全部管理请求 */
 export async function handleAdminRequest(
   request: Request,
   env: Env,
@@ -89,10 +92,10 @@ export async function handleAdminRequest(
   }
 
   const url = new URL(request.url);
-  const path = url.pathname.slice("/_admin/api".length);
+  const path = url.pathname.slice("/api".length);
   const store = new ShareStore(env.SHARES_KV);
 
-  // GET /_admin/api/shares
+  // GET /api/shares
   if (request.method === "GET" && path === "/shares") {
     const records = await store.list();
     const items = await Promise.all(
@@ -101,7 +104,7 @@ export async function handleAdminRequest(
     return jsonResponse({ items });
   }
 
-  // PUT /_admin/api/shares/:slug/revisions/:rev/files/:filePath...
+  // PUT /api/shares/:slug/revisions/:rev/files/:filePath...
   const uploadMatch = /^\/shares\/([^/]+)\/revisions\/([^/]+)\/files\/(.+)$/.exec(path);
   if (request.method === "PUT" && uploadMatch) {
     const [, slug, rev, relPath] = uploadMatch;
@@ -116,7 +119,7 @@ export async function handleAdminRequest(
     return jsonResponse({ ok: true, key: buildR2Key(slug, rev, relPath), size: body.byteLength });
   }
 
-  // POST /_admin/api/shares/:slug/commit
+  // POST /api/shares/:slug/commit
   const commitMatch = /^\/shares\/([^/]+)\/commit$/.exec(path);
   if (request.method === "POST" && commitMatch) {
     const slug = commitMatch[1];
@@ -187,7 +190,7 @@ export async function handleAdminRequest(
     return jsonResponse(await toAdminView(record, url.origin, env.ADMIN_SECRET, nowMs));
   }
 
-  // POST /_admin/api/shares/:slug/revoke
+  // POST /api/shares/:slug/revoke
   const revokeMatch = /^\/shares\/([^/]+)\/revoke$/.exec(path);
   if (request.method === "POST" && revokeMatch) {
     const record = await store.get(revokeMatch[1]);
@@ -198,7 +201,7 @@ export async function handleAdminRequest(
     return jsonResponse(await toAdminView(record, url.origin, env.ADMIN_SECRET, nowMs));
   }
 
-  // GET / PATCH / DELETE /_admin/api/shares/:slug
+  // GET / PATCH / DELETE /api/shares/:slug
   const itemMatch = /^\/shares\/([^/]+)$/.exec(path);
   if (itemMatch) {
     const slug = itemMatch[1];

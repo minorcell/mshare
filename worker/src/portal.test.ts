@@ -13,7 +13,7 @@ describe("portal", () => {
 
     const html = await res.text();
     expect(html).toContain("mshare 分享管理");
-    expect(html).toContain("/_admin/api");
+    expect(html).toContain("/api");
     expect(html).toContain("ADMIN_TOKEN");
   });
 });

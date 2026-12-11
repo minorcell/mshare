@@ -71,7 +71,7 @@ function authRequest(path: string, init: RequestInit = {}): Request {
   if (!headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${ADMIN_TOKEN}`);
   }
-  return new Request(`${ORIGIN}/_admin/api${path}`, { ...init, headers });
+  return new Request(`${ORIGIN}/api${path}`, { ...init, headers });
 }
 
 describe("admin", () => {
@@ -79,11 +79,11 @@ describe("admin", () => {
     it("缺少 Authorization、非 Bearer 前缀或口令不匹配时返回 401", async () => {
       const { env } = createTestEnv();
 
-      const r1 = await handleAdminRequest(new Request(`${ORIGIN}/_admin/api/shares`), env, NOW_MS);
+      const r1 = await handleAdminRequest(new Request(`${ORIGIN}/api/shares`), env, NOW_MS);
       expect(r1.status).toBe(401);
 
       const r2 = await handleAdminRequest(
-        new Request(`${ORIGIN}/_admin/api/shares`, {
+        new Request(`${ORIGIN}/api/shares`, {
           headers: { Authorization: "Basic abc" },
         }),
         env,
@@ -92,7 +92,7 @@ describe("admin", () => {
       expect(r2.status).toBe(401);
 
       const r3 = await handleAdminRequest(
-        new Request(`${ORIGIN}/_admin/api/shares`, {
+        new Request(`${ORIGIN}/api/shares`, {
           headers: { Authorization: "Bearer wrong-token" },
         }),
         env,
@@ -141,7 +141,7 @@ describe("admin", () => {
       const { env } = createTestEnv();
 
       const badSlug = await handleAdminRequest(
-        authRequest("/shares/_admin/revisions/r_1/files/index.html", { method: "PUT", body: "a" }),
+        authRequest("/shares/api/revisions/r_1/files/index.html", { method: "PUT", body: "a" }),
         env,
         NOW_MS,
       );

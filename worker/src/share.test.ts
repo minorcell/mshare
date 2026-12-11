@@ -63,8 +63,7 @@ describe("share", () => {
       expect(validateSlug("Demo")).toBe(false);
       expect(validateSlug("demo_1")).toBe(false);
       expect(validateSlug("a".repeat(65))).toBe(false);
-      expect(validateSlug("_portal")).toBe(false);
-      expect(validateSlug("_admin")).toBe(false);
+      expect(validateSlug("api")).toBe(false);
       expect(validateSlug("healthz")).toBe(false);
       expect(validateSlug("favicon.ico")).toBe(false);
       expect(validateSlug("robots.txt")).toBe(false);

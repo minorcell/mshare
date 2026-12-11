@@ -1,7 +1,7 @@
 import { applySecurityHeaders } from "./gate.ts";
 
 /**
- * 渲染极简管理 Portal（/_portal），纯静态单页，由 ADMIN_TOKEN 登录保护。
+ * 渲染极简管理 Portal（/），纯静态单页，由 ADMIN_TOKEN 登录保护。
  */
 export function renderPortalPage(): Response {
   const html = `<!DOCTYPE html>
@@ -53,7 +53,7 @@ export function renderPortalPage(): Response {
     const KEY = "mshare_admin_token";
     const getToken = () => sessionStorage.getItem(KEY) || "";
     async function api(path, init = {}) {
-      const res = await fetch("/_admin/api" + path, {
+      const res = await fetch("/api" + path, {
         ...init,
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + getToken(), ...(init.headers || {}) },
       });
@@ -121,7 +121,10 @@ export function renderPortalPage(): Response {
   </script>
 </body>
 </html>`;
-  const headers = new Headers({ "Content-Type": "text/html; charset=utf-8" });
+  const headers = new Headers({
+    "Content-Type": "text/html; charset=utf-8",
+    "X-Frame-Options": "DENY",
+  });
   applySecurityHeaders(headers, false);
   return new Response(html, { status: 200, headers });
 }

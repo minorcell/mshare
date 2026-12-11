@@ -21,7 +21,7 @@ export interface UpdateOptions {
   token?: string;
 }
 
-/** 对接 mshare 网关 /_admin/api/* 的 HTTP 客户端 */
+/** 对接 mshare 网关 /api/* 的 HTTP 客户端 */
 export class MshareClient {
   constructor(
     private readonly cfg: CliConfig,
@@ -36,7 +36,7 @@ export class MshareClient {
   }
 
   private async requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-    const res = await this.fetchImpl(`${this.cfg.baseUrl}/_admin/api${path}`, {
+    const res = await this.fetchImpl(`${this.cfg.baseUrl}/api${path}`, {
       ...init,
       headers: this.authHeaders({
         "Content-Type": "application/json",
@@ -52,7 +52,7 @@ export class MshareClient {
 
   async uploadFile(slug: string, rev: string, file: LocalAssetFile): Promise<void> {
     const res = await this.fetchImpl(
-      `${this.cfg.baseUrl}/_admin/api/shares/${slug}/revisions/${rev}/files/${file.relativePath}`,
+      `${this.cfg.baseUrl}/api/shares/${slug}/revisions/${rev}/files/${file.relativePath}`,
       {
         method: "PUT",
         headers: this.authHeaders({ "Content-Type": file.contentType }),
