@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/logo.png" alt="mshare logo" width="76" />
+  <img src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png" alt="mshare logo" width="76" />
 </p>
 
 <h1 align="center">mshare</h1>
@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="./assets/banner.png" alt="mshare architecture overview" width="100%" />
+  <img src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/banner.png" alt="mshare architecture overview" width="100%" />
 </p>
 
 ---
