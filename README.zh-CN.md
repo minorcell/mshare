@@ -131,13 +131,17 @@ mshare deploy ./dist --slug secret --mode password       # 仅口令页进入，
 mshare deploy ./dist --slug public-demo --public         # 显式公开
 
 # 管理已发布分享项
-mshare list                                              # 查看全部在线 / 已过期分享项
+mshare whoami                                            # 查看当前登录网关与鉴权状态
+mshare list --status active                              # 按状态查看在线 / 已过期 / 已下线分享项
+mshare info q4-report                                    # 查看访问次数、口令、版本与完整详情
+mshare rotate q4-report                                  # 滚动访问口令（传 --all 可批量轮换全部在线受控项）
 mshare update q4-report --ttl 14d --rotate-token         # 续期并轮换口令
 mshare revoke q4-report                                  # 立即下线（返回 410）
 mshare delete q4-report                                  # 彻底删除 KV 与 R2 文件
+mshare prune --dry-run                                   # 预览并批量清理全部已过期分享项
 ```
 
-> 也可通过环境变量 `MSHARE_URL` 与 `MSHARE_ADMIN_TOKEN` 覆盖本地配置。
+> 也可通过环境变量 `MSHARE_URL` 与 `MSHARE_ADMIN_TOKEN` 覆盖本地配置；常用命令均支持 `--json` 结构化输出。
 
 ### 2. AI Agent Skill
 
