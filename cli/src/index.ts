@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { runCli } from "./commands.ts";
 
 /** CLI 进程入口包装，便于单元测试校验退出码与错误输出 */
@@ -16,7 +18,12 @@ export async function main(
 }
 
 /* v8 ignore start */
-if (import.meta.url === `file://${process.argv[1]}`) {
+const entryArg = process.argv[1];
+const isDirectRun =
+  Boolean(entryArg) &&
+  (import.meta.url === pathToFileURL(entryArg).href ||
+    import.meta.url === pathToFileURL(realpathSync(entryArg)).href);
+if (isDirectRun) {
   main().then((code) => {
     process.exitCode = code;
   });

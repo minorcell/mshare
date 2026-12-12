@@ -30,6 +30,7 @@
 <p align="center">
   English &nbsp;·&nbsp;
   <a href="./README.zh-CN.md">中文</a> &nbsp;·&nbsp;
+  <a href="https://share.minorcell.dev/mshare/">Live Demo</a> &nbsp;·&nbsp;
   <a href="#self-hosting">Deploy with AI</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/projects/mshare">Project Page</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>

@@ -30,6 +30,7 @@
 <p align="center">
   <a href="./README.md">English</a> &nbsp;·&nbsp;
   中文 &nbsp;·&nbsp;
+  <a href="https://share.minorcell.dev/mshare/">在线演示</a> &nbsp;·&nbsp;
   <a href="#自部署">AI 一键自部署</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/projects/mshare">项目介绍</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
