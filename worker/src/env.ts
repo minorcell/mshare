@@ -29,6 +29,10 @@ export interface R2BucketLike {
   }>;
 }
 
+export interface RateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 export interface Env {
   SHARES_KV: KVStore;
   ASSETS_R2: R2BucketLike;
@@ -36,4 +40,14 @@ export interface Env {
   ADMIN_TOKEN: string;
   /** 对称加密密钥，用于加密存储在 KV 中的分享口令（支持 Portal 一键复制） */
   ADMIN_SECRET: string;
+  /** 可选：口令解锁与错误 token 探测限流 */
+  UNLOCK_RATE_LIMITER?: RateLimiter;
+  /** 可选：管理接口鉴权失败限流 */
+  API_AUTH_RATE_LIMITER?: RateLimiter;
+  /** 可选：未知 slug 404 扫描限流 */
+  MISS_RATE_LIMITER?: RateLimiter;
+  /** 可选：Cloudflare Turnstile 公钥（与 TURNSTILE_SECRET_KEY 同时配置生效） */
+  TURNSTILE_SITE_KEY?: string;
+  /** 可选：Cloudflare Turnstile 密钥（通过 wrangler secret put 写入） */
+  TURNSTILE_SECRET_KEY?: string;
 }

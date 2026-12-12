@@ -1,6 +1,7 @@
 import { buildR2Key, deleteR2Prefix, guessContentType } from "./assets.ts";
 import { decryptToken, encryptToken, randomHex, timingSafeEqual } from "./crypto.ts";
 import type { Env } from "./env.ts";
+import { checkRateLimit, getClientIp } from "./ratelimit.ts";
 import {
   isExpired,
   parseTtlToExpiresAt,
@@ -26,7 +27,11 @@ export interface ShareAdminView {
   updatedAt: string;
 }
 
-function jsonResponse(data: unknown, status = 200): Response {
+function jsonResponse(
+  data: unknown,
+  status = 200,
+  extraHeaders: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
@@ -36,6 +41,7 @@ function jsonResponse(data: unknown, status = 200): Response {
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+      ...extraHeaders,
     },
   });
 }
@@ -88,6 +94,15 @@ export async function handleAdminRequest(
 ): Promise<Response> {
   const bearer = extractBearer(request);
   if (!timingSafeEqual(bearer, env.ADMIN_TOKEN)) {
+    const withinLimit = await checkRateLimit(
+      env.API_AUTH_RATE_LIMITER,
+      `api_auth:${getClientIp(request)}`,
+    );
+    if (!withinLimit) {
+      return jsonResponse({ error: "rate_limited", message: "请求过于频繁，请稍后再试" }, 429, {
+        "Retry-After": "60",
+      });
+    }
     return jsonResponse({ error: "unauthorized", message: "管理员口令无效" }, 401);
   }
 

@@ -3,7 +3,9 @@ import { serveAsset } from "./assets.ts";
 import type { Env } from "./env.ts";
 import { applySecurityHeaders, evaluateGate } from "./gate.ts";
 import { renderPortalPage } from "./portal.ts";
+import { checkRateLimit, getClientIp } from "./ratelimit.ts";
 import { ShareStore } from "./share.ts";
+import { resolveTurnstileConfig } from "./turnstile.ts";
 
 /**
  * Worker 统一请求入口：
@@ -18,6 +20,7 @@ export async function handleFetch(
   request: Request,
   env: Env,
   nowMs = Date.now(),
+  fetchFn?: typeof fetch,
 ): Promise<Response> {
   const url = new URL(request.url);
   const pathname = url.pathname;
@@ -61,12 +64,21 @@ export async function handleFetch(
   const record = await store.get(slug);
 
   if (!record) {
+    const withinLimit = await checkRateLimit(env.MISS_RATE_LIMITER, `miss:${getClientIp(request)}`);
     const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
     applySecurityHeaders(headers, false);
+    if (!withinLimit) {
+      headers.set("Retry-After", "60");
+      return new Response("Too Many Requests", { status: 429, headers });
+    }
     return new Response("Not Found", { status: 404, headers });
   }
 
-  const gate = await evaluateGate(request, record, subPath, env.ADMIN_SECRET, nowMs);
+  const gate = await evaluateGate(request, record, subPath, env.ADMIN_SECRET, nowMs, {
+    unlockRateLimiter: env.UNLOCK_RATE_LIMITER,
+    turnstile: resolveTurnstileConfig(env),
+    fetchFn,
+  });
   if (!gate.allowed) {
     return gate.response;
   }

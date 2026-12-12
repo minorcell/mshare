@@ -105,6 +105,17 @@ describe("worker index", () => {
     const missing = await handleFetch(new Request(`${ORIGIN}/missing/`), env, NOW_MS);
     expect(missing.status).toBe(404);
     expect(await missing.text()).toBe("Not Found");
+
+    // 绑定 MISS_RATE_LIMITER 后，超限的 404 扫描返回 429
+    env.MISS_RATE_LIMITER = {
+      async limit() {
+        return { success: false };
+      },
+    };
+    const throttled = await handleFetch(new Request(`${ORIGIN}/missing-2/`), env, NOW_MS);
+    expect(throttled.status).toBe(429);
+    expect(throttled.headers.get("Retry-After")).toBe("60");
+    expect(await throttled.text()).toBe("Too Many Requests");
   });
 
   it("受控分享按门禁鉴权，仅在访问根入口或 index.html 时累加 visits", async () => {

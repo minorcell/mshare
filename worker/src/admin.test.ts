@@ -100,6 +100,48 @@ describe("admin", () => {
       );
       expect(r3.status).toBe(401);
     });
+
+    it("鉴权失败受 API_AUTH_RATE_LIMITER 限流返回 429，合法管理员请求不受影响", async () => {
+      const { env } = createTestEnv();
+      let failedCalls = 0;
+      env.API_AUTH_RATE_LIMITER = {
+        async limit() {
+          failedCalls += 1;
+          return { success: failedCalls <= 1 };
+        },
+      };
+
+      // 合法请求不消耗 API_AUTH_RATE_LIMITER
+      const ok1 = await handleAdminRequest(authRequest("/shares"), env, NOW_MS);
+      const ok2 = await handleAdminRequest(authRequest("/shares"), env, NOW_MS);
+      expect(ok1.status).toBe(200);
+      expect(ok2.status).toBe(200);
+      expect(failedCalls).toBe(0);
+
+      // 非法请求第 1 次 401，第 2 次超限 429
+      const bad1 = await handleAdminRequest(
+        new Request(`${ORIGIN}/api/shares`, {
+          headers: { Authorization: "Bearer wrong", "CF-Connecting-IP": "198.51.100.7" },
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(bad1.status).toBe(401);
+
+      const bad2 = await handleAdminRequest(
+        new Request(`${ORIGIN}/api/shares`, {
+          headers: { Authorization: "Bearer wrong", "CF-Connecting-IP": "198.51.100.7" },
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(bad2.status).toBe(429);
+      expect(bad2.headers.get("Retry-After")).toBe("60");
+      expect(await bad2.json()).toEqual({
+        error: "rate_limited",
+        message: "请求过于频繁，请稍后再试",
+      });
+    });
   });
 
   describe("文件上传 PUT /shares/:slug/revisions/:rev/files/*", () => {

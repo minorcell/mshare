@@ -109,7 +109,7 @@ pnpm deploy:worker
 When you publish a GitHub Release, [.github/workflows/release.yml](./.github/workflows/release.yml) syncs the version, runs `pnpm check`, and deploys the Worker automatically. Configure:
 
 - **Secrets**: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (optionally `NPM_TOKEN`, `CODECOV_TOKEN` if you also publish packages/coverage)
-- **Variables**: `MSHARE_DOMAIN` (e.g. `share.example.com`), `MSHARE_KV_ID`, `MSHARE_R2_BUCKET` (defaults to `mshare-assets`)
+- **Variables**: `MSHARE_DOMAIN` (e.g. `share.example.com`), `MSHARE_KV_ID`, `MSHARE_R2_BUCKET` (defaults to `mshare-assets`), and optionally `MSHARE_TURNSTILE_SITE_KEY` (when enabling Cloudflare Turnstile alongside the Worker secret `TURNSTILE_SECRET_KEY`)
 
 ---
 
@@ -167,6 +167,8 @@ Visit `https://<your-domain>/` and sign in with `ADMIN_TOKEN` to inspect all slu
 - **Encrypted token storage**: Share tokens are encrypted with AES-GCM (derived from `ADMIN_SECRET`) in KV and verified in constant time.
 - **Anti-indexing & anti-caching**: Protected responses set `X-Robots-Tag: noindex, nofollow`, `Cache-Control: private, no-store`, and `Referrer-Policy: no-referrer`, with a global `/robots.txt` disallow rule.
 - **Safe defaults**: Always defaults to `token` mode and `7d` TTL; `--public` and `--ttl never` must be passed explicitly.
+- **Built-in route-stratified rate limiting**: `wrangler.example.jsonc` ships with Cloudflare Workers native `ratelimits` bindings (`UNLOCK_RATE_LIMITER`, `API_AUTH_RATE_LIMITER`, `MISS_RATE_LIMITER`) — protecting password unlocks, invalid `/api/*` auth attempts, and 404 slug scans without throttling authenticated static assets or multi-file `mshare deploy` uploads.
+- **Optional Cloudflare Turnstile**: Set both `TURNSTILE_SITE_KEY` (in `wrangler.jsonc` `vars`) and `TURNSTILE_SECRET_KEY` (via `wrangler secret put`) to enable managed bot verification on `POST /<slug>/_unlock`. Verification runs before password checks and fails closed on upstream errors or partial configuration.
 
 ---
 
