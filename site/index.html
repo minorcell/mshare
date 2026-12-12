@@ -72,12 +72,20 @@
         padding: 0 24px;
       }
 
-      /* Minimal Topbar */
+      /* Full-width Minimal Topbar */
       header {
-        padding: 24px 0;
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        width: 100%;
+        padding: 18px 36px;
         display: flex;
         align-items: center;
         justify-content: space-between;
+        border-bottom: 1px solid var(--border);
+        background: rgba(5, 6, 8, 0.56);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
       }
       .brand {
         display: inline-flex;
@@ -388,39 +396,40 @@
   <body>
     <canvas id="gl-canvas" aria-hidden="true"></canvas>
 
-    <div class="wrap">
-      <header>
-        <a class="brand" href="#">
-          <img
-            src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
-            alt="mshare"
-          />
-          <span>mshare</span>
-          <span class="ver">v0.2.0</span>
-        </a>
-        <div class="nav-r">
-          <a
-            href="https://minorcell.dev/projects/mshare"
-            target="_blank"
-            rel="noopener"
-            data-i18n="navDocs"
-            >Docs</a
-          >
-          <a href="https://minorcell.dev/skills/mshare" target="_blank" rel="noopener">Skill</a>
-          <a href="https://github.com/minorcell/mshare" target="_blank" rel="noopener">GitHub</a>
-          <button class="lang-btn" id="langBtn" type="button">EN</button>
-        </div>
-      </header>
+    <header>
+      <a class="brand" href="#">
+        <img
+          src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
+          alt="mshare"
+        />
+        <span>mshare</span>
+        <span class="ver">v0.2.1</span>
+      </a>
+      <div class="nav-r">
+        <a
+          href="https://minorcell.dev/projects/mshare"
+          target="_blank"
+          rel="noopener"
+          data-i18n="navDocs"
+          >Docs</a
+        >
+        <a href="https://minorcell.dev/skills/mshare" target="_blank" rel="noopener">Skill</a>
+        <a href="https://github.com/minorcell/mshare" target="_blank" rel="noopener">GitHub</a>
+        <button class="lang-btn" id="langBtn" type="button">EN</button>
+      </div>
+    </header>
 
+    <div class="wrap">
       <main>
         <section class="hero">
           <div class="kicker">
             <span class="dot"></span>
             <span>Cloudflare Workers · R2 · KV · MIT</span>
           </div>
-          <h1 data-i18n="h1">把临时静态页，安全地发给对的人。</h1>
+          <h1 data-i18n="h1">开源、可自部署的私有静态分享网关。</h1>
           <p class="lead" data-i18n="lead">
-            运行在你自己 Cloudflare 账号里的私有静态分享网关。默认口令、自动过期、全子资源拦截。
+            基于 Cloudflare Workers + R2 + KV，将任意 HTML、SPA
+            或前端静态产物一键发布到你自己的域名下：默认口令保护、自动过期与防爬虫。
           </p>
 
           <div class="actions">
@@ -660,8 +669,8 @@
         zh: {
           langBtn: "EN",
           navDocs: "文档",
-          h1: "把临时静态页，安全地发给对的人。",
-          lead: "运行在你自己 Cloudflare 账号里的私有静态分享网关。默认口令、自动过期、全子资源拦截。",
+          h1: "开源、可自部署的私有静态分享网关。",
+          lead: "基于 Cloudflare Workers + R2 + KV，将任意 HTML、SPA 或前端静态产物一键发布到你自己的域名下：默认口令保护、自动过期与防爬虫。",
           cta: "复制 AI 一键部署指令",
           tAi: "AI 自部署",
           tCli: "CLI 安装",
@@ -686,8 +695,8 @@
         en: {
           langBtn: "中文",
           navDocs: "Docs",
-          h1: "Private static sharing, on your Cloudflare.",
-          lead: "Self-hosted gateway on Workers, R2, and KV. Token-protected, auto-expiring, and crawler-proof by default.",
+          h1: "Open-source, self-hosted private static sharing gateway.",
+          lead: "Powered by Cloudflare Workers + R2 + KV. Publish any HTML file, SPA, or static build under your own domain — token-protected, auto-expiring, and crawler-proof by default.",
           cta: "Copy AI Self-Host Prompt",
           tAi: "Deploy with AI",
           tCli: "CLI Setup",
