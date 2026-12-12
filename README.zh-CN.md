@@ -109,7 +109,7 @@ pnpm deploy:worker
 Fork 或镜像本仓库后，发布 GitHub Release 时 [.github/workflows/release.yml](./.github/workflows/release.yml) 会自动同步 Release 版本号、执行 `pnpm check`、部署 Cloudflare Worker。按需在仓库配置以下项：
 
 - **Secrets**：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`（如同时发布 npm 包与覆盖率报告，可再配置 `NPM_TOKEN`、`CODECOV_TOKEN`）
-- **Variables**：`MSHARE_DOMAIN`（如 `share.example.com`）、`MSHARE_KV_ID`、`MSHARE_R2_BUCKET`（默认 `mshare-assets`）
+- **Variables**：`MSHARE_DOMAIN`（如 `share.example.com`）、`MSHARE_KV_ID`、`MSHARE_R2_BUCKET`（默认 `mshare-assets`），以及可选的 `MSHARE_TURNSTILE_SITE_KEY`（启用 Turnstile 时配合 Worker Secret `TURNSTILE_SECRET_KEY` 使用）
 
 ---
 
@@ -169,6 +169,8 @@ npx skills add minorcell/skills --skill mshare
 - **对称加密存储口令**：分享口令使用 AES-GCM（基于 `ADMIN_SECRET` 派生密钥）加密存 KV，既保护静态数据又支持 Portal 一键复制；口令比对全程常量时间。
 - **防索引与防缓存**：受保护响应统一附加 `X-Robots-Tag: noindex, nofollow`、`Cache-Control: private, no-store`、`Referrer-Policy: no-referrer`，全站 `/robots.txt` 禁止收录。
 - **防误公开**：默认强制 `token` 模式与 `7d` 过期；`--public` 与 `--ttl never` 必须显式传入。
+- **内置路由分层限流**：`wrangler.example.jsonc` 默认声明 Workers 原生 `ratelimits` Binding（`UNLOCK_RATE_LIMITER`、`API_AUTH_RATE_LIMITER`、`MISS_RATE_LIMITER`），仅约束口令解锁、`/api/*` 鉴权失败与 404 扫目录，零控制台手工配置，且不会误伤已认证静态子资源或 `mshare deploy` 多文件上传。
+- **可选 Turnstile 无感人机验证**：同时配置 `TURNSTILE_SITE_KEY`（`wrangler.jsonc` 的 `vars`）与 `TURNSTILE_SECRET_KEY`（`wrangler secret put`）即可在 `POST /<slug>/_unlock` 开启无感人机验证；先验人机、再验口令，半配置与上游异常按 Fail-Closed 处理。
 
 ---
 

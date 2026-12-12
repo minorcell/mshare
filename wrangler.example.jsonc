@@ -21,4 +21,34 @@
       "bucket_name": "mshare-assets",
     },
   ],
+  "ratelimits": [
+    {
+      "name": "UNLOCK_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 10,
+        "period": 60,
+      },
+    },
+    {
+      "name": "API_AUTH_RATE_LIMITER",
+      "namespace_id": "1002",
+      "simple": {
+        "limit": 10,
+        "period": 60,
+      },
+    },
+    {
+      "name": "MISS_RATE_LIMITER",
+      "namespace_id": "1003",
+      "simple": {
+        "limit": 30,
+        "period": 60,
+      },
+    },
+  ],
+  // 可选：启用 Cloudflare Turnstile 无感人机验证（需同时通过 wrangler secret put TURNSTILE_SECRET_KEY 写入密钥）
+  // "vars": {
+  //   "TURNSTILE_SITE_KEY": "REPLACE_WITH_TURNSTILE_SITE_KEY",
+  // },
 }

@@ -24,6 +24,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
 
+      - name: Run local Wrangler (Miniflare) E2E smoke test
+        run: |
+          npm install -g wrangler@4
+          pnpm test:e2e:worker
+
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:

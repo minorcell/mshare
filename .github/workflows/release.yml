@@ -42,10 +42,18 @@ jobs:
           MSHARE_DOMAIN: ${{ vars.MSHARE_DOMAIN }}
           MSHARE_KV_ID: ${{ vars.MSHARE_KV_ID }}
           MSHARE_R2_BUCKET: ${{ vars.MSHARE_R2_BUCKET || 'mshare-assets' }}
+          MSHARE_TURNSTILE_SITE_KEY: ${{ vars.MSHARE_TURNSTILE_SITE_KEY }}
         run: |
           if [ -z "$MSHARE_DOMAIN" ] || [ -z "$MSHARE_KV_ID" ]; then
             echo "Missing required repo variables: MSHARE_DOMAIN and MSHARE_KV_ID" >&2
             exit 1
+          fi
+          TURNSTILE_BLOCK=""
+          if [ -n "$MSHARE_TURNSTILE_SITE_KEY" ]; then
+            TURNSTILE_BLOCK=",
+            \"vars\": {
+              \"TURNSTILE_SITE_KEY\": \"${MSHARE_TURNSTILE_SITE_KEY}\"
+            }"
           fi
           cat > wrangler.jsonc <<EOF
           {
@@ -70,7 +78,24 @@ jobs:
                 "binding": "ASSETS_R2",
                 "bucket_name": "${MSHARE_R2_BUCKET}"
               }
-            ]
+            ],
+            "ratelimits": [
+              {
+                "name": "UNLOCK_RATE_LIMITER",
+                "namespace_id": "1001",
+                "simple": { "limit": 10, "period": 60 }
+              },
+              {
+                "name": "API_AUTH_RATE_LIMITER",
+                "namespace_id": "1002",
+                "simple": { "limit": 10, "period": 60 }
+              },
+              {
+                "name": "MISS_RATE_LIMITER",
+                "namespace_id": "1003",
+                "simple": { "limit": 30, "period": 60 }
+              }
+            ]${TURNSTILE_BLOCK}
           }
           EOF
 
