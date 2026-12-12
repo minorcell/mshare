@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { defaultConfigPath, loadConfig, saveConfig } from "./config.ts";
+import {
+  defaultConfigPath,
+  loadConfig,
+  loadConfigWithSource,
+  removeConfig,
+  saveConfig,
+} from "./config.ts";
 
 describe("cli config", () => {
   const tempDirs: string[] = [];
@@ -96,5 +102,27 @@ describe("cli config", () => {
       if (origUrl !== undefined) process.env.MSHARE_URL = origUrl;
       if (origToken !== undefined) process.env.MSHARE_ADMIN_TOKEN = origToken;
     }
+  });
+
+  it("loadConfigWithSource 区分 file / env / mixed 来源，removeConfig 正确删除与幂等返回", () => {
+    const dir = makeTempDir();
+    const cfgPath = join(dir, "config.json");
+
+    expect(removeConfig(cfgPath)).toBe(false);
+
+    saveConfig({ baseUrl: "https://file.example.com", adminToken: "file-tok" }, cfgPath);
+    expect(loadConfigWithSource(cfgPath, {}).source).toBe("file");
+    expect(loadConfigWithSource(cfgPath, { MSHARE_URL: "https://env.example.com" }).source).toBe(
+      "mixed",
+    );
+    expect(
+      loadConfigWithSource(cfgPath, {
+        MSHARE_URL: "https://env.example.com",
+        MSHARE_ADMIN_TOKEN: "env-tok",
+      }).source,
+    ).toBe("env");
+
+    expect(removeConfig(cfgPath)).toBe(true);
+    expect(removeConfig(cfgPath)).toBe(false);
   });
 });

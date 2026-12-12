@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShareAdminView } from "../../worker/src/admin.ts";
 import { parseCliArgs, runCli } from "./commands.ts";
-import { loadConfig } from "./config.ts";
+import { loadConfig, saveConfig } from "./config.ts";
 
 const ENV = {
   MSHARE_URL: "https://share.example.com",
@@ -58,16 +58,28 @@ describe("cli commands", () => {
     });
   });
 
-  describe("help 与未知命令", () => {
-    it("help / --help / -h 输出用法，默认使用 console.log", async () => {
+  describe("help / version / 未知命令", () => {
+    it("help / --help / -h 输出详细用法，默认使用 console.log", async () => {
       const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
       await runCli(["help"]);
-      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("用法: mshare"));
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("用法: mshare <command>"));
 
       const lines: string[] = [];
       await runCli(["--help"], { stdout: (l) => lines.push(l) });
       await runCli(["-h"], { stdout: (l) => lines.push(l) });
       expect(lines).toHaveLength(2);
+      expect(lines[0]).toContain("prune");
+      expect(lines[0]).toContain("rotate");
+    });
+
+    it("--version / -v / version 输出版本号", async () => {
+      const lines: string[] = [];
+      await runCli(["--version"], { stdout: (l) => lines.push(l) });
+      await runCli(["-v"], { version: "0.2.0", stdout: (l) => lines.push(l) });
+      await runCli(["version"], { version: "0.2.0", stdout: (l) => lines.push(l) });
+      expect(lines[0]).toMatch(/^mshare v\d+\.\d+\.\d+/);
+      expect(lines[1]).toBe("mshare v0.2.0");
+      expect(lines[2]).toBe("mshare v0.2.0");
     });
 
     it("未知命令抛出错误", async () => {
@@ -77,14 +89,16 @@ describe("cli commands", () => {
     });
   });
 
-  describe("login", () => {
-    it("支持 flag 与位置参数保存配置，缺少参数或传布尔 flag 时报错", async () => {
+  describe("login / whoami / logout", () => {
+    it("login 默认校验远端连通性，支持 --skip-verify，校验失败不覆盖原配置", async () => {
       const dir = makeTempDir();
       const cfgPath = join(dir, "config.json");
       const lines: string[] = [];
 
+      // 校验通过后写入
       await runCli(["login", "--url", "https://a.example.com/", "--token", "tok-a"], {
         configPath: cfgPath,
+        fetchImpl: async () => new Response(JSON.stringify({ items: [] }), { status: 200 }),
         stdout: (l) => lines.push(l),
       });
       expect(loadConfig(cfgPath, {})).toEqual({
@@ -93,8 +107,22 @@ describe("cli commands", () => {
       });
       expect(lines[0]).toBe("已保存网关配置: https://a.example.com");
 
-      // 位置参数形式
-      await runCli(["login", "https://b.example.com", "tok-b"], {
+      // 校验失败时不覆盖已有配置
+      await expect(
+        runCli(["login", "https://bad.example.com", "wrong-tok"], {
+          configPath: cfgPath,
+          fetchImpl: async () =>
+            new Response(JSON.stringify({ message: "管理员口令无效" }), { status: 401 }),
+          stdout: () => {},
+        }),
+      ).rejects.toThrow("网关校验失败");
+      expect(loadConfig(cfgPath, {})).toEqual({
+        baseUrl: "https://a.example.com",
+        adminToken: "tok-a",
+      });
+
+      // --skip-verify 离线写入（位置参数形式）
+      await runCli(["login", "https://b.example.com", "tok-b", "--skip-verify"], {
         configPath: cfgPath,
         stdout: (l) => lines.push(l),
       });
@@ -107,6 +135,45 @@ describe("cli commands", () => {
       await expect(
         runCli(["login", "--url", "--token", "tok-c"], { configPath: cfgPath, stdout: () => {} }),
       ).rejects.toThrow("用法: mshare login");
+    });
+
+    it("whoami 输出文本与 JSON 状态，logout 清理配置", async () => {
+      const dir = makeTempDir();
+      const cfgPath = join(dir, "config.json");
+      saveConfig({ baseUrl: "https://share.example.com", adminToken: "tok-1" }, cfgPath);
+
+      const lines: string[] = [];
+      await runCli(["whoami"], {
+        configPath: cfgPath,
+        env: {},
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ items: [makeView()] }), { status: 200 }),
+        stdout: (l) => lines.push(l),
+      });
+      expect(lines).toEqual([
+        "URL:     https://share.example.com",
+        "Source:  file",
+        "Status:  ok (1 个分享项)",
+      ]);
+
+      const jsonLines: string[] = [];
+      await runCli(["whoami", "--json"], {
+        configPath: cfgPath,
+        env: ENV,
+        fetchImpl: async () => new Response(JSON.stringify({ items: [] }), { status: 200 }),
+        stdout: (l) => jsonLines.push(l),
+      });
+      expect(JSON.parse(jsonLines[0])).toEqual({
+        baseUrl: "https://share.example.com",
+        source: "env",
+        authenticated: true,
+        shares: 0,
+      });
+
+      const logoutLines: string[] = [];
+      await runCli(["logout"], { configPath: cfgPath, stdout: (l) => logoutLines.push(l) });
+      await runCli(["logout"], { configPath: cfgPath, stdout: (l) => logoutLines.push(l) });
+      expect(logoutLines).toEqual(["已清除本地网关配置", "未找到本地网关配置"]);
     });
   });
 
@@ -136,6 +203,7 @@ describe("cli commands", () => {
             JSON.stringify(
               makeView({
                 mode: "public",
+                token: "",
                 expiresAt: null,
                 shareUrl: "https://share.example.com/demo/",
               }),
@@ -162,7 +230,7 @@ describe("cli commands", () => {
       expect(lines).toContain("Expires: never");
     });
 
-    it("支持自定义 revGenerator 与显式 --mode / --ttl / --token / --rotate-token", async () => {
+    it("password 模式额外输出 Token，并支持 --json 输出", async () => {
       const dir = makeTempDir();
       const html = join(dir, "page.html");
       writeFileSync(html, "<p>ok</p>");
@@ -171,7 +239,16 @@ describe("cli commands", () => {
       const fetchMock: typeof fetch = async (input, init) => {
         if (String(input).endsWith("/commit")) {
           commitPayload = JSON.parse(init?.body as string);
-          return new Response(JSON.stringify(makeView({ mode: "password" })), { status: 200 });
+          return new Response(
+            JSON.stringify(
+              makeView({
+                mode: "password",
+                token: "p123",
+                shareUrl: "https://share.example.com/demo/",
+              }),
+            ),
+            { status: 200 },
+          );
         }
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       };
@@ -207,12 +284,26 @@ describe("cli commands", () => {
         token: "p123",
         rotateToken: true,
       });
+      expect(lines).toContain("Token:   p123");
       expect(lines).toContain("Expires: 2026-06-08T00:00:00.000Z");
+
+      const jsonLines: string[] = [];
+      await runCli(["deploy", html, "--slug", "demo", "--json"], {
+        env: ENV,
+        fetchImpl: fetchMock,
+        revGenerator: () => "r_fixed",
+        stdout: (l) => jsonLines.push(l),
+      });
+      expect(JSON.parse(jsonLines[0]).token).toBe("p123");
     });
   });
 
-  describe("list / update / revoke / delete", () => {
-    it("list 处理空列表以及 active / expired / disabled 状态展示", async () => {
+  describe("list / info / rotate / update / revoke / delete / prune", () => {
+    it("list 处理空列表、状态过滤、非法过滤与 --json", async () => {
+      await expect(
+        runCli(["list", "--status", "bogus"], { env: ENV, stdout: () => {} }),
+      ).rejects.toThrow("无效状态过滤: bogus");
+
       const emptyLines: string[] = [];
       await runCli(["list"], {
         env: ENV,
@@ -231,18 +322,196 @@ describe("cli commands", () => {
         }),
         makeView({ slug: "c", enabled: false, expired: false }),
       ];
+      const fetchItems: typeof fetch = async () =>
+        new Response(JSON.stringify({ items }), { status: 200 });
+
       const lines: string[] = [];
-      await runCli(["list"], {
-        env: ENV,
-        fetchImpl: async () => new Response(JSON.stringify({ items }), { status: 200 }),
-        stdout: (l) => lines.push(l),
-      });
+      await runCli(["list"], { env: ENV, fetchImpl: fetchItems, stdout: (l) => lines.push(l) });
       expect(lines[0]).toContain("a\tactive\ttoken\tnever\t");
       expect(lines[1]).toContain("b\texpired\ttoken\t2026-01-01T00:00:00.000Z\t");
       expect(lines[2]).toContain("c\tdisabled\t");
+
+      const filteredLines: string[] = [];
+      await runCli(["list", "--status", "expired", "--json"], {
+        env: ENV,
+        fetchImpl: fetchItems,
+        stdout: (l) => filteredLines.push(l),
+      });
+      expect(JSON.parse(filteredLines[0]).items.map((x: ShareAdminView) => x.slug)).toEqual(["b"]);
     });
 
-    it("update 校验必填 slug 并传递完整与部分选项", async () => {
+    it("info 展示完整字段、支持 --json 并校验缺失与不存在", async () => {
+      await expect(runCli(["info"], { env: ENV, stdout: () => {} })).rejects.toThrow(
+        "用法: mshare info <slug>",
+      );
+
+      const items = [
+        makeView({ slug: "sec", mode: "password", token: "pass-9", visits: 12, spa: true }),
+        makeView({ slug: "pub", mode: "public", token: "", expiresAt: null }),
+      ];
+      const fetchItems: typeof fetch = async () =>
+        new Response(JSON.stringify({ items }), { status: 200 });
+
+      await expect(
+        runCli(["info", "missing"], { env: ENV, fetchImpl: fetchItems, stdout: () => {} }),
+      ).rejects.toThrow("分享项不存在: missing");
+
+      const secLines: string[] = [];
+      await runCli(["info", "sec"], {
+        env: ENV,
+        fetchImpl: fetchItems,
+        stdout: (l) => secLines.push(l),
+      });
+      expect(secLines).toContain("Slug:      sec");
+      expect(secLines).toContain("Token:     pass-9");
+      expect(secLines).toContain("Visits:    12");
+      expect(secLines).toContain("SPA:       true");
+
+      const pubLines: string[] = [];
+      await runCli(["info", "pub"], {
+        env: ENV,
+        fetchImpl: fetchItems,
+        stdout: (l) => pubLines.push(l),
+      });
+      expect(pubLines.some((l) => l.startsWith("Token:"))).toBe(false);
+      expect(pubLines).toContain("Expires:   never");
+
+      const jsonLines: string[] = [];
+      await runCli(["info", "sec", "--json"], {
+        env: ENV,
+        fetchImpl: fetchItems,
+        stdout: (l) => jsonLines.push(l),
+      });
+      expect(JSON.parse(jsonLines[0]).visits).toBe(12);
+    });
+
+    it("rotate 支持单个轮换、password 输出、--all 批量轮换、空目标与部分失败", async () => {
+      await expect(runCli(["rotate"], { env: ENV, stdout: () => {} })).rejects.toThrow(
+        "用法: mshare rotate <slug> | --all",
+      );
+
+      // 单个 token 模式与 --json
+      const singleLines: string[] = [];
+      await runCli(["rotate", "demo"], {
+        env: ENV,
+        fetchImpl: async () =>
+          new Response(JSON.stringify(makeView({ slug: "demo", token: "new-t" })), { status: 200 }),
+        stdout: (l) => singleLines.push(l),
+      });
+      expect(singleLines).toEqual(["已轮换 demo: https://share.example.com/demo/?token=tok-1"]);
+
+      const singlePassLines: string[] = [];
+      await runCli(["rotate", "sec"], {
+        env: ENV,
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify(
+              makeView({
+                slug: "sec",
+                mode: "password",
+                token: "new-pass",
+                shareUrl: "https://share.example.com/sec/",
+              }),
+            ),
+            { status: 200 },
+          ),
+        stdout: (l) => singlePassLines.push(l),
+      });
+      expect(singlePassLines).toEqual([
+        "已轮换 sec: https://share.example.com/sec/",
+        "Token: new-pass",
+      ]);
+
+      const singleJson: string[] = [];
+      await runCli(["rotate", "demo", "--json"], {
+        env: ENV,
+        fetchImpl: async () => new Response(JSON.stringify(makeView()), { status: 200 }),
+        stdout: (l) => singleJson.push(l),
+      });
+      expect(JSON.parse(singleJson[0]).slug).toBe("demo");
+
+      // --all 无可轮换项（文本与 JSON）
+      const noTargetFetch: typeof fetch = async () =>
+        new Response(
+          JSON.stringify({
+            items: [
+              makeView({ slug: "pub", mode: "public" }),
+              makeView({ slug: "exp", expired: true }),
+              makeView({ slug: "off", enabled: false }),
+            ],
+          }),
+          { status: 200 },
+        );
+      const emptyRot: string[] = [];
+      await runCli(["rotate", "--all"], {
+        env: ENV,
+        fetchImpl: noTargetFetch,
+        stdout: (l) => emptyRot.push(l),
+      });
+      expect(emptyRot).toEqual(["没有可轮换口令的在线受控分享项"]);
+
+      const emptyRotJson: string[] = [];
+      await runCli(["rotate", "--all", "--json"], {
+        env: ENV,
+        fetchImpl: noTargetFetch,
+        stdout: (l) => emptyRotJson.push(l),
+      });
+      expect(JSON.parse(emptyRotJson[0])).toEqual({ rotated: [], failed: [] });
+
+      // --all 成功（含 token 和 password）与部分失败
+      const allItems = [
+        makeView({ slug: "t1", mode: "token" }),
+        makeView({
+          slug: "p1",
+          mode: "password",
+          token: "p-new",
+          shareUrl: "https://share.example.com/p1/",
+        }),
+        makeView({ slug: "bad", mode: "token" }),
+      ];
+      const allFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/shares")) {
+          return new Response(JSON.stringify({ items: allItems }), { status: 200 });
+        }
+        if (url.endsWith("/api/shares/bad")) {
+          return new Response(JSON.stringify({ message: "boom" }), { status: 500 });
+        }
+        if (url.endsWith("/api/shares/p1")) {
+          return new Response(JSON.stringify(allItems[1]), { status: 200 });
+        }
+        return new Response(JSON.stringify(allItems[0]), { status: 200 });
+      };
+
+      const allLines: string[] = [];
+      await expect(
+        runCli(["rotate", "--all"], {
+          env: ENV,
+          fetchImpl: allFetch,
+          stdout: (l) => allLines.push(l),
+        }),
+      ).rejects.toThrow(/部分分享项轮换失败: bad \(.*boom/);
+      expect(allLines[0]).toContain("已轮换 t1:");
+      expect(allLines[1]).toContain("(token: p-new)");
+
+      // --all 全部成功且 --json
+      const okAllFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/shares")) {
+          return new Response(JSON.stringify({ items: [allItems[0]] }), { status: 200 });
+        }
+        return new Response(JSON.stringify(allItems[0]), { status: 200 });
+      };
+      const okAllJson: string[] = [];
+      await runCli(["rotate", "--all", "--json"], {
+        env: ENV,
+        fetchImpl: okAllFetch,
+        stdout: (l) => okAllJson.push(l),
+      });
+      expect(JSON.parse(okAllJson[0]).rotated).toHaveLength(1);
+    });
+
+    it("update 校验必填 slug、输出 password 口令并支持 --json", async () => {
       await expect(runCli(["update"], { env: ENV, stdout: () => {} })).rejects.toThrow(
         "用法: mshare update",
       );
@@ -250,8 +519,20 @@ describe("cli commands", () => {
       const bodies: Array<Record<string, unknown>> = [];
       const fetchMock: typeof fetch = async (_input, init) => {
         bodies.push(JSON.parse(init?.body as string));
-        const expiresAt = bodies.length === 1 ? null : "2026-06-15T00:00:00.000Z";
-        return new Response(JSON.stringify(makeView({ expiresAt })), { status: 200 });
+        if (bodies.length === 1) {
+          return new Response(JSON.stringify(makeView({ expiresAt: null })), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify(
+            makeView({
+              mode: "password",
+              token: "new-pass",
+              shareUrl: "https://share.example.com/demo/",
+              expiresAt: "2026-06-15T00:00:00.000Z",
+            }),
+          ),
+          { status: 200 },
+        );
       };
 
       const lines: string[] = [];
@@ -278,7 +559,15 @@ describe("cli commands", () => {
         rotateToken: false,
         token: "new-pass",
       });
-      expect(lines[1]).toContain("(expires: 2026-06-15T00:00:00.000Z)");
+      expect(lines).toContain("Token: new-pass");
+
+      const jsonLines: string[] = [];
+      await runCli(["update", "demo", "--ttl", "7d", "--json"], {
+        env: ENV,
+        fetchImpl: fetchMock,
+        stdout: (l) => jsonLines.push(l),
+      });
+      expect(JSON.parse(jsonLines[0]).token).toBe("new-pass");
     });
 
     it("revoke 与 delete 校验必填 slug 并输出操作结果", async () => {
@@ -307,6 +596,115 @@ describe("cli commands", () => {
         stdout: (l) => lines.push(l),
       });
       expect(lines[1]).toBe("已删除 demo（清理 5 个静态文件）");
+    });
+
+    it("prune 支持空列表、--dry-run、正式清理、--json 与部分失败", async () => {
+      const noExpFetch: typeof fetch = async () =>
+        new Response(JSON.stringify({ items: [makeView({ expired: false })] }), { status: 200 });
+
+      const emptyText: string[] = [];
+      await runCli(["prune"], {
+        env: ENV,
+        fetchImpl: noExpFetch,
+        stdout: (l) => emptyText.push(l),
+      });
+      expect(emptyText).toEqual(["没有已过期的分享项"]);
+
+      const emptyJson: string[] = [];
+      await runCli(["prune", "--json"], {
+        env: ENV,
+        fetchImpl: noExpFetch,
+        stdout: (l) => emptyJson.push(l),
+      });
+      expect(JSON.parse(emptyJson[0])).toEqual({
+        dryRun: false,
+        deleted: [],
+        totalFiles: 0,
+        failed: [],
+      });
+
+      const expItems = [
+        makeView({ slug: "exp-1", expired: true }),
+        makeView({ slug: "exp-2", expired: true }),
+        makeView({ slug: "live", expired: false }),
+      ];
+      const expFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/shares")) {
+          return new Response(JSON.stringify({ items: expItems }), { status: 200 });
+        }
+        if (url.endsWith("/api/shares/exp-2")) {
+          return new Response(JSON.stringify({ message: "r2 fail" }), { status: 500 });
+        }
+        return new Response(JSON.stringify({ ok: true, slug: "exp-1", deletedFiles: 4 }), {
+          status: 200,
+        });
+      };
+
+      // dry-run text & json
+      const dryText: string[] = [];
+      await runCli(["prune", "--dry-run"], {
+        env: ENV,
+        fetchImpl: expFetch,
+        stdout: (l) => dryText.push(l),
+      });
+      expect(dryText).toEqual(["待清理 2 个已过期分享项: exp-1, exp-2"]);
+
+      const dryJson: string[] = [];
+      await runCli(["prune", "--dry-run", "--json"], {
+        env: ENV,
+        fetchImpl: expFetch,
+        stdout: (l) => dryJson.push(l),
+      });
+      expect(JSON.parse(dryJson[0])).toEqual({ dryRun: true, candidates: ["exp-1", "exp-2"] });
+
+      // partial failure
+      const failText: string[] = [];
+      await expect(
+        runCli(["prune"], { env: ENV, fetchImpl: expFetch, stdout: (l) => failText.push(l) }),
+      ).rejects.toThrow(/部分过期分享项清理失败: exp-2 \(.*r2 fail/);
+      expect(failText).toEqual(["已清理 1 个已过期分享项（共删除 4 个静态文件）"]);
+
+      // all succeed with --json
+      const okPruneFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/shares")) {
+          return new Response(JSON.stringify({ items: [expItems[0]] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ ok: true, slug: "exp-1", deletedFiles: 4 }), {
+          status: 200,
+        });
+      };
+      const okPruneJson: string[] = [];
+      await runCli(["prune", "--json"], {
+        env: ENV,
+        fetchImpl: okPruneFetch,
+        stdout: (l) => okPruneJson.push(l),
+      });
+      expect(JSON.parse(okPruneJson[0])).toEqual({
+        dryRun: false,
+        deleted: [{ slug: "exp-1", deletedFiles: 4 }],
+        totalFiles: 4,
+        failed: [],
+      });
+
+      // all fail (no deleted items in text mode)
+      const allFailFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/shares")) {
+          return new Response(JSON.stringify({ items: [expItems[1]] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ message: "r2 fail" }), { status: 500 });
+      };
+      const zeroDelText: string[] = [];
+      await expect(
+        runCli(["prune"], {
+          env: ENV,
+          fetchImpl: allFailFetch,
+          stdout: (l) => zeroDelText.push(l),
+        }),
+      ).rejects.toThrow(/部分过期分享项清理失败: exp-2 \(.*r2 fail/);
+      expect(zeroDelText).toEqual([]);
     });
   });
 });

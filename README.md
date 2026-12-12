@@ -129,13 +129,17 @@ mshare deploy ./dist --slug secret --mode password       # Password gate only (n
 mshare deploy ./dist --slug public-demo --public         # Explicit public access
 
 # Manage existing shares
-mshare list                                              # List all active / expired shares
+mshare whoami                                            # Check current gateway & auth status
+mshare list --status active                              # List active / expired / disabled shares
+mshare info q4-report                                    # Inspect visits, token, revision & metadata
+mshare rotate q4-report                                  # Rotate share token (or --all for all active shares)
 mshare update q4-report --ttl 14d --rotate-token         # Extend TTL and rotate token
 mshare revoke q4-report                                  # Revoke immediately (HTTP 410)
 mshare delete q4-report                                  # Delete KV metadata and R2 objects
+mshare prune --dry-run                                   # Preview & clean up all expired shares
 ```
 
-> Environment variables `MSHARE_URL` and `MSHARE_ADMIN_TOKEN` can override the local config file.
+> Environment variables `MSHARE_URL` and `MSHARE_ADMIN_TOKEN` can override the local config file. Most commands support `--json` for scripts and agents.
 
 ### 2. AI Agent Skill
 
