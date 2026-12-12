@@ -1,8 +1,14 @@
 {
   "name": "mshare",
   "main": "worker/src/index.ts",
-  "compatibility_date": "2026-12-11",
+  "compatibility_date": "2026-12-12",
   "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+    },
+  },
   "routes": [
     {
       "pattern": "share.example.com",
