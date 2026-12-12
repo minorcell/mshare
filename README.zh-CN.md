@@ -5,7 +5,7 @@
 <h1 align="center">mshare</h1>
 
 <p align="center">
-  <strong>自部署（非 SaaS）</strong>的受控静态分享网关 —— 基于 Cloudflare Workers + R2 + KV。<br />
+  <strong>开源、可自部署</strong>的私有静态分享网关 —— 基于 Cloudflare Workers + R2 + KV。<br />
   将任意 HTML、SPA 或前端静态产物一键发布到你自己的域名下：默认口令保护、自动过期与防爬虫。
 </p>
 
@@ -30,7 +30,7 @@
 <p align="center">
   <a href="./README.md">English</a> &nbsp;·&nbsp;
   中文 &nbsp;·&nbsp;
-  <a href="#自部署非-saas">AI 一键自部署</a> &nbsp;·&nbsp;
+  <a href="#自部署">AI 一键自部署</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/projects/mshare">项目介绍</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
 </p>
@@ -49,7 +49,7 @@
 - 丢到公开静态托管（GitHub Pages / Vercel / Cloudflare Pages）：每个临时页面都要新建项目，且默认公网可见、容易被搜索引擎收录或忘记下线；
 - 使用第三方 SaaS：内部资料与交付物不想放在别人的服务器上。
 
-**`mshare` 不是 SaaS，而是一套完全运行在你自己 Cloudflare 账号里的通用私有静态分享网关**：
+**`mshare` 是一个开源、可自部署的通用私有静态分享网关，完整运行在你自己的 Cloudflare 账号中**：
 
 - **数据完全归你**：代码、R2 静态资源、KV 元数据与加密密钥全部留在你的 Cloudflare 账号中（个人免费额度即可满足日常使用）。
 - **零重复建站**：所有分享共用同一个 Worker，按路径 `https://<your-domain>/<slug>/` 分发，发布一个页面只需一条命令。
@@ -59,9 +59,9 @@
 
 ---
 
-## 自部署（非 SaaS）
+## 自部署
 
-> **`mshare` 没有官方托管版**。使用前，先花 3 分钟把它部署到你自己的 Cloudflare 账号。
+> 花 3 分钟将 `mshare` 部署到你自己的 Cloudflare 账号即可使用，所有静态资源、元数据与密钥均由你自己掌控。
 
 前置要求：拥有一个 Cloudflare 账号（已开通 R2），本地已安装 Node.js 20+ 与 [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/)（执行过 `wrangler login`）。
 

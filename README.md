@@ -5,7 +5,7 @@
 <h1 align="center">mshare</h1>
 
 <p align="center">
-  A <strong>self-hosted (not SaaS)</strong> controlled static sharing gateway powered by Cloudflare Workers + R2 + KV.<br />
+  An <strong>open-source, self-hosted</strong> private static sharing gateway powered by Cloudflare Workers + R2 + KV.<br />
   Publish any HTML file, SPA, or static build under your own domain — token-protected, auto-expiring, and crawler-proof by default.
 </p>
 
@@ -30,7 +30,7 @@
 <p align="center">
   English &nbsp;·&nbsp;
   <a href="./README.zh-CN.md">中文</a> &nbsp;·&nbsp;
-  <a href="#self-hosting-not-saas">Deploy with AI</a> &nbsp;·&nbsp;
+  <a href="#self-hosting">Deploy with AI</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/projects/mshare">Project Page</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
 </p>
@@ -49,7 +49,7 @@ Whether you are sharing a frontend preview build, a client demo, an interactive 
 - Creating a new GitHub Pages / Vercel / Cloudflare Pages project for every temporary preview is noisy, public by default, and easy to forget to tear down.
 - Uploading internal deliverables to a third-party SaaS means giving up data ownership.
 
-**`mshare` is not a SaaS. It is a general-purpose, self-hosted private static sharing gateway running entirely inside your own Cloudflare account:**
+**`mshare` is an open-source, self-hosted private static sharing gateway that runs entirely inside your own Cloudflare account:**
 
 - **Full data ownership**: Worker code, R2 static files, KV metadata, and encryption secrets stay in your own Cloudflare account (fits comfortably within Cloudflare's free tier for personal/team use).
 - **Single-worker path routing**: Every share is served under `https://<your-domain>/<slug>/` with zero extra project setup.
@@ -59,9 +59,9 @@ Whether you are sharing a frontend preview build, a client demo, an interactive 
 
 ---
 
-## Self-Hosting (Not SaaS)
+## Self-Hosting
 
-> **`mshare` has no hosted SaaS service.** Deploy your own instance to your Cloudflare account in ~3 minutes.
+> Deploy your own `mshare` gateway to your Cloudflare account in ~3 minutes — all assets, metadata, and secrets stay under your control.
 
 Prerequisites: a Cloudflare account with R2 enabled, Node.js 20+, and [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/) signed in (`wrangler login`).
 
