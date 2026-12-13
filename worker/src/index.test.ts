@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildR2Key } from "./assets.ts";
 import { DEFAULT_EXPIRED_GRACE_MS } from "./cleanup.ts";
 import { encryptToken } from "./crypto.ts";
@@ -337,6 +337,54 @@ describe("worker index", () => {
     expect(afterSyncRes.status).toBe(410);
     expect(putLog).toEqual([]);
     expect(await store.getVisits("race-demo")).toBe(1);
+  });
+
+  it("still serves the page if the visit count fails", async () => {
+    const env = createTestEnv();
+    await seedPublicShare(env);
+    const put = env.SHARES_KV.put;
+    env.SHARES_KV.put = async (key, value) => {
+      if (key.startsWith("visits:")) throw new Error("429 Too Many Requests");
+      await put(key, value);
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    try {
+      const res = await handleFetch(new Request(`${ORIGIN}/demo/`), env, NOW_MS);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("<h1>public-demo</h1>");
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("does not wait for the visit count before responding", async () => {
+    const env = createTestEnv();
+    const store = await seedPublicShare(env);
+    const put = env.SHARES_KV.put;
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    env.SHARES_KV.put = async (key, value) => {
+      await blocked;
+      await put(key, value);
+    };
+    const pending: Promise<unknown>[] = [];
+
+    const res = await worker.fetch(new Request(`${ORIGIN}/demo/`), env, {
+      waitUntil: (p) => {
+        pending.push(p);
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(pending).toHaveLength(1);
+    expect(await store.getVisits("demo")).toBe(0);
+
+    release();
+    await Promise.all(pending);
+    expect(await store.getVisits("demo")).toBe(1);
   });
 
   it("handleScheduled 与 default.scheduled 调用 sweepStaleAssets 清理过期分享与孤儿对象", async () => {
