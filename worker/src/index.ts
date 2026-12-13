@@ -1,5 +1,6 @@
 import { handleAdminRequest } from "./admin.ts";
 import { serveAsset } from "./assets.ts";
+import { sweepStaleAssets } from "./cleanup.ts";
 import type { Env } from "./env.ts";
 import { applySecurityHeaders, evaluateGate } from "./gate.ts";
 import { renderPortalPage } from "./portal.ts";
@@ -91,8 +92,15 @@ export async function handleFetch(
   return serveAsset(env.ASSETS_R2, record, subPath);
 }
 
+export async function handleScheduled(env: Env, nowMs = Date.now()): Promise<void> {
+  await sweepStaleAssets(env, { nowMs });
+}
+
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     return handleFetch(request, env);
+  },
+  scheduled(_controller: unknown, env: Env): Promise<void> {
+    return handleScheduled(env);
   },
 };

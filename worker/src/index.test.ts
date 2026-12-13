@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildR2Key } from "./assets.ts";
+import { DEFAULT_EXPIRED_GRACE_MS } from "./cleanup.ts";
 import { encryptToken } from "./crypto.ts";
 import type { Env, KVStore, R2BucketLike, R2ObjectLike } from "./env.ts";
 import { cookieNameFor } from "./gate.ts";
-import worker, { handleFetch } from "./index.ts";
+import worker, { handleFetch, handleScheduled } from "./index.ts";
 import { ShareStore } from "./share.ts";
 
 const ADMIN_TOKEN = "admin-tok";
@@ -305,5 +306,70 @@ describe("worker index", () => {
     expect(afterSyncRes.status).toBe(410);
     expect(putLog).toEqual([]);
     expect(await store.getVisits("race-demo")).toBe(1);
+  });
+
+  it("handleScheduled 与 default.scheduled 调用 sweepStaleAssets 清理过期分享与孤儿对象", async () => {
+    const env = createTestEnv();
+    const store = new ShareStore(env.SHARES_KV);
+
+    await store.put({
+      slug: "cron-exp",
+      activeRev: "r_1",
+      mode: "public",
+      encryptedToken: "",
+      expiresAt: new Date(NOW_MS - DEFAULT_EXPIRED_GRACE_MS - 1_000).toISOString(),
+      enabled: true,
+      spa: false,
+      visits: 0,
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+    await env.SHARES_KV.put("visits:cron-exp", "3");
+    await env.ASSETS_R2.put(buildR2Key("cron-exp", "r_1", "index.html"), "exp");
+    await env.ASSETS_R2.put(buildR2Key("cron-orphan", "r_1", "stale.js"), "orphan");
+
+    await store.put({
+      slug: "cron-keep",
+      activeRev: "r_1",
+      mode: "public",
+      encryptedToken: "",
+      expiresAt: null,
+      enabled: true,
+      spa: false,
+      visits: 0,
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+    await env.ASSETS_R2.put(buildR2Key("cron-keep", "r_1", "index.html"), "keep");
+
+    await handleScheduled(env, NOW_MS);
+
+    expect(await store.get("cron-exp")).toBeNull();
+    expect(await env.SHARES_KV.get("visits:cron-exp")).toBeNull();
+    expect(await env.ASSETS_R2.get(buildR2Key("cron-exp", "r_1", "index.html"))).toBeNull();
+    expect(await env.ASSETS_R2.get(buildR2Key("cron-orphan", "r_1", "stale.js"))).toBeNull();
+    expect(await env.ASSETS_R2.get(buildR2Key("cron-keep", "r_1", "index.html"))).not.toBeNull();
+
+    // default.scheduled 走默认 nowMs = Date.now()，清理一个基于真实当前时间已超宽限期的分享
+    const realNow = Date.now();
+    await store.put({
+      slug: "cron-default-exp",
+      activeRev: "r_1",
+      mode: "public",
+      encryptedToken: "",
+      expiresAt: new Date(realNow - DEFAULT_EXPIRED_GRACE_MS - 60_000).toISOString(),
+      enabled: true,
+      spa: false,
+      visits: 0,
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+    await env.ASSETS_R2.put(buildR2Key("cron-default-exp", "r_1", "index.html"), "exp2");
+
+    await worker.scheduled({}, env);
+
+    expect(await store.get("cron-default-exp")).toBeNull();
+    expect(await env.ASSETS_R2.get(buildR2Key("cron-default-exp", "r_1", "index.html"))).toBeNull();
+    expect(await env.ASSETS_R2.get(buildR2Key("cron-keep", "r_1", "index.html"))).not.toBeNull();
   });
 });

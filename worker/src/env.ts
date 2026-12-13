@@ -23,7 +23,7 @@ export interface R2BucketLike {
   ): Promise<unknown>;
   delete(keys: string | string[]): Promise<void>;
   list(options?: { prefix?: string; cursor?: string }): Promise<{
-    objects: Array<{ key: string }>;
+    objects: Array<{ key: string; uploaded?: Date }>;
     truncated: boolean;
     cursor?: string;
   }>;

@@ -1,4 +1,5 @@
 import { buildR2Key, deleteR2Prefix, guessContentType } from "./assets.ts";
+import { sweepStaleAssets } from "./cleanup.ts";
 import {
   decryptToken,
   encryptToken,
@@ -211,6 +212,12 @@ export async function handleAdminRequest(
   }
 
   const store = new ShareStore(env.SHARES_KV);
+
+  // POST /api/cleanup：手动触发过期与孤儿 R2 对象清理
+  if (request.method === "POST" && path === "/cleanup") {
+    const summary = await sweepStaleAssets(env, { nowMs });
+    return jsonResponse({ ok: true, ...summary });
+  }
 
   // GET /api/shares
   if (request.method === "GET" && path === "/shares") {

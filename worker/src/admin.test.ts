@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handleAdminRequest, type ShareAdminView } from "./admin.ts";
+import { DEFAULT_EXPIRED_GRACE_MS } from "./cleanup.ts";
 import { encryptToken } from "./crypto.ts";
 import type { Env, KVStore, R2BucketLike, R2ObjectLike } from "./env.ts";
 import { ShareStore } from "./share.ts";
@@ -1027,6 +1028,112 @@ describe("admin", () => {
         )
       ).json()) as ShareAdminView;
       expect(recreated.visits).toBe(0);
+    });
+  });
+
+  describe("手动清理 POST /cleanup", () => {
+    it("未鉴权返回 401，Cookie 跨站返回 403 且不触发清理，鉴权通过返回精确清理统计", async () => {
+      const { env, kvMap, r2Map } = createTestEnv();
+      const store = new ShareStore(env.SHARES_KV);
+
+      // 准备一个已超过 7 天过期宽限期的分享 + 一个有效分享 + 一个旧版本孤儿对象
+      await store.put({
+        slug: "expired-old",
+        activeRev: "r_1",
+        mode: "public",
+        encryptedToken: "",
+        expiresAt: new Date(NOW_MS - DEFAULT_EXPIRED_GRACE_MS - 1_000).toISOString(),
+        enabled: true,
+        spa: false,
+        visits: 3,
+        createdAt: "2026-05-01T00:00:00.000Z",
+        updatedAt: "2026-05-01T00:00:00.000Z",
+      });
+      await env.SHARES_KV.put("visits:expired-old", "5");
+      await env.ASSETS_R2.put("releases/expired-old/r_1/index.html", "<h1>exp</h1>");
+      await env.ASSETS_R2.put("releases/expired-old/r_1/app.js", "exp()");
+
+      await store.put({
+        slug: "active-keep",
+        activeRev: "r_2",
+        mode: "token",
+        encryptedToken: await encryptToken("tok", ADMIN_SECRET),
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        visits: 0,
+        createdAt: "2026-05-01T00:00:00.000Z",
+        updatedAt: "2026-05-01T00:00:00.000Z",
+      });
+      await env.ASSETS_R2.put("releases/active-keep/r_2/index.html", "<h1>keep</h1>");
+      await env.ASSETS_R2.put("releases/active-keep/r_1/old.js", "old()");
+
+      // 1. 未鉴权 -> 401
+      const unauthRes = await handleAdminRequest(
+        new Request(`${ORIGIN}/api/cleanup`, { method: "POST" }),
+        env,
+        NOW_MS,
+      );
+      expect(unauthRes.status).toBe(401);
+
+      // 2. Cookie 鉴权跨站 -> 403 且数据原封不动
+      const cookie = await loginAndGetCookie(env, NOW_MS);
+      const csrfRes = await handleAdminRequest(
+        cookieRequest("/cleanup", cookie, {
+          method: "POST",
+          headers: { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(csrfRes.status).toBe(403);
+      expect(await csrfRes.json()).toEqual({ error: "forbidden", message: "拒绝跨站请求" });
+      expect(kvMap.has("share:expired-old")).toBe(true);
+      expect(r2Map.size).toBe(4);
+
+      // 3. 非 POST 方法（GET /api/cleanup）-> 404
+      const getRes = await handleAdminRequest(
+        authRequest("/cleanup", { method: "GET" }),
+        env,
+        NOW_MS,
+      );
+      expect(getRes.status).toBe(404);
+
+      // 4. Bearer 鉴权通过 -> 200 并返回精确统计
+      const okRes = await handleAdminRequest(
+        authRequest("/cleanup", { method: "POST" }),
+        env,
+        NOW_MS,
+      );
+      expect(okRes.status).toBe(200);
+      expect(await okRes.json()).toEqual({
+        ok: true,
+        deletedExpiredShares: 1,
+        deletedExpiredObjects: 2,
+        deletedOrphanObjects: 1,
+      });
+
+      expect(kvMap.has("share:expired-old")).toBe(false);
+      expect(kvMap.has("visits:expired-old")).toBe(false);
+      expect(kvMap.has("share:active-keep")).toBe(true);
+      expect(Array.from(r2Map.keys())).toEqual(["releases/active-keep/r_2/index.html"]);
+
+      // 5. Cookie 同源鉴权也可正常调用（此时无待清理对象）
+      const cookieOkRes = await handleAdminRequest(
+        cookieRequest("/cleanup", cookie, {
+          method: "POST",
+          headers: { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin" },
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(cookieOkRes.status).toBe(200);
+      expect(await cookieOkRes.json()).toEqual({
+        ok: true,
+        deletedExpiredShares: 0,
+        deletedExpiredObjects: 0,
+        deletedOrphanObjects: 0,
+      });
     });
   });
 });

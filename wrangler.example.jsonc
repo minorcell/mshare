@@ -27,6 +27,9 @@
       "bucket_name": "mshare-assets",
     },
   ],
+  "triggers": {
+    "crons": ["0 3 * * *"],
+  },
   "ratelimits": [
     {
       "name": "UNLOCK_RATE_LIMITER",

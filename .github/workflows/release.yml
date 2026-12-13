@@ -85,6 +85,9 @@ jobs:
                 "bucket_name": "${MSHARE_R2_BUCKET}"
               }
             ],
+            "triggers": {
+              "crons": ["0 3 * * *"]
+            },
             "ratelimits": [
               {
                 "name": "UNLOCK_RATE_LIMITER",
