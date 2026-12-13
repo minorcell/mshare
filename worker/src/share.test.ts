@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { KVStore } from "./env.ts";
 import {
   isExpired,
+  isIndexableShare,
   parseTtlToExpiresAt,
   ShareStore,
   validateSlug,
@@ -113,6 +114,23 @@ describe("share", () => {
     it("省略 nowMs 时使用当前时间判定", () => {
       expect(isExpired({ expiresAt: "2000-01-01T00:00:00.000Z" })).toBe(true);
       expect(isExpired({ expiresAt: "2999-01-01T00:00:00.000Z" })).toBe(false);
+    });
+  });
+
+  describe("isIndexableShare", () => {
+    it("returns true only when mode is public and indexable is strictly true", () => {
+      expect(isIndexableShare({ mode: "public", indexable: true })).toBe(true);
+      expect(isIndexableShare({ mode: "public", indexable: false })).toBe(false);
+      expect(isIndexableShare({ mode: "public", indexable: undefined })).toBe(false);
+      expect(isIndexableShare({ mode: "public" })).toBe(false);
+
+      expect(isIndexableShare({ mode: "token", indexable: true })).toBe(false);
+      expect(isIndexableShare({ mode: "token", indexable: false })).toBe(false);
+      expect(isIndexableShare({ mode: "token", indexable: undefined })).toBe(false);
+
+      expect(isIndexableShare({ mode: "password", indexable: true })).toBe(false);
+      expect(isIndexableShare({ mode: "password", indexable: false })).toBe(false);
+      expect(isIndexableShare({ mode: "password", indexable: undefined })).toBe(false);
     });
   });
 

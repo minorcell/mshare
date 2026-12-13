@@ -12,6 +12,7 @@ import type { Env } from "./env.ts";
 import { checkRateLimit, getClientIp } from "./ratelimit.ts";
 import {
   isExpired,
+  isIndexableShare,
   parseTtlToExpiresAt,
   ShareStore,
   validateSlug,
@@ -30,6 +31,7 @@ export interface ShareAdminView {
   enabled: boolean;
   expired: boolean;
   spa: boolean;
+  indexable: boolean;
   visits: number;
   createdAt: string;
   updatedAt: string;
@@ -132,6 +134,7 @@ async function toAdminView(
     enabled: record.enabled,
     expired: isExpired(record, nowMs),
     spa: record.spa,
+    indexable: isIndexableShare(record),
     visits,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -264,6 +267,7 @@ export async function handleAdminRequest(
       mode?: ShareMode;
       ttl?: string;
       spa?: boolean;
+      indexable?: boolean;
       token?: string;
       rotateToken?: boolean;
     };
@@ -278,6 +282,19 @@ export async function handleAdminRequest(
         400,
       );
     }
+    if (body.indexable !== undefined && typeof body.indexable !== "boolean") {
+      return jsonResponse(
+        { error: "invalid_indexable", message: "indexable must be a boolean" },
+        400,
+      );
+    }
+    if (body.indexable === true && mode !== "public") {
+      return jsonResponse(
+        { error: "invalid_indexable", message: "indexable is only allowed for public shares" },
+        400,
+      );
+    }
+    const indexable = mode === "public" ? (body.indexable ?? existing?.indexable ?? false) : false;
 
     let expiresAt: string | null;
     try {
@@ -312,6 +329,7 @@ export async function handleAdminRequest(
       expiresAt,
       enabled: true,
       spa: body.spa ?? existing?.spa ?? false,
+      indexable,
       visits: existing?.visits ?? 0,
       createdAt: existing?.createdAt ?? nowIso,
       updatedAt: nowIso,
@@ -348,14 +366,25 @@ export async function handleAdminRequest(
         ttl?: string;
         enabled?: boolean;
         spa?: boolean;
+        indexable?: boolean;
         rotateToken?: boolean;
         token?: string;
       };
-      if (body.mode !== undefined) {
-        if (!isValidMode(body.mode)) {
-          return jsonResponse({ error: "invalid_mode", message: "mode 不合法" }, 400);
-        }
-        record.mode = body.mode;
+      if (body.mode !== undefined && !isValidMode(body.mode)) {
+        return jsonResponse({ error: "invalid_mode", message: "mode 不合法" }, 400);
+      }
+      if (body.indexable !== undefined && typeof body.indexable !== "boolean") {
+        return jsonResponse(
+          { error: "invalid_indexable", message: "indexable must be a boolean" },
+          400,
+        );
+      }
+      const nextMode = body.mode ?? record.mode;
+      if (body.indexable === true && nextMode !== "public") {
+        return jsonResponse(
+          { error: "invalid_indexable", message: "indexable is only allowed for public shares" },
+          400,
+        );
       }
       if (body.ttl !== undefined) {
         try {
@@ -364,8 +393,14 @@ export async function handleAdminRequest(
           return jsonResponse({ error: "invalid_ttl", message: (err as Error).message }, 400);
         }
       }
+      record.mode = nextMode;
       if (body.enabled !== undefined) record.enabled = body.enabled;
       if (body.spa !== undefined) record.spa = body.spa;
+      if (record.mode !== "public") {
+        record.indexable = false;
+      } else if (body.indexable !== undefined) {
+        record.indexable = body.indexable;
+      }
 
       if (record.mode === "public") {
         record.encryptedToken = "";

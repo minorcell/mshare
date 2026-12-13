@@ -1,7 +1,7 @@
 import type { R2BucketLike } from "./env.ts";
 import { applySecurityHeaders } from "./gate.ts";
 import { guessContentType } from "./mime.ts";
-import type { ShareRecord } from "./share.ts";
+import { isIndexableShare, type ShareRecord } from "./share.ts";
 
 export { guessContentType };
 
@@ -48,7 +48,8 @@ export async function serveAsset(
   const contentType = obj.httpMetadata?.contentType ?? guessContentType(resolvedPath);
   const headers = new Headers({ "Content-Type": contentType });
   const isPublic = record.mode === "public";
-  applySecurityHeaders(headers, isPublic);
+  const isIndexable = isIndexableShare(record);
+  applySecurityHeaders(headers, isPublic, isIndexable);
   if (isPublic) {
     headers.set("Cache-Control", buildPublicCacheControl(resolvedPath, contentType));
   }

@@ -240,6 +240,78 @@ describe("assets", () => {
       const spaMissingIndex = await serveAsset(bucket, makeRecord({ spa: true }), "");
       expect(spaMissingIndex.status).toBe(404);
     });
+
+    it("omits X-Robots-Tag and relaxes Referrer-Policy on 200 OK for indexable public shares while preserving tiered Cache-Control", async () => {
+      const { bucket } = createMemoryR2();
+      await bucket.put(buildR2Key("demo", "r_1", "index.html"), "<h1>indexable</h1>");
+      await bucket.put(buildR2Key("demo", "r_1", "assets/app.a1b2c3d4.js"), "console.log(1)");
+      await bucket.put(buildR2Key("demo", "r_1", "logo.png"), "png");
+
+      const indexableRecord = makeRecord({ mode: "public", indexable: true });
+
+      const htmlRes = await serveAsset(bucket, indexableRecord, "");
+      expect(htmlRes.status).toBe(200);
+      expect(htmlRes.headers.get("X-Robots-Tag")).toBeNull();
+      expect(htmlRes.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+      expect(htmlRes.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
+      expect(htmlRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(htmlRes.headers.get("Strict-Transport-Security")).toBe(
+        "max-age=31536000; includeSubDomains",
+      );
+
+      const hashedRes = await serveAsset(bucket, indexableRecord, "assets/app.a1b2c3d4.js");
+      expect(hashedRes.status).toBe(200);
+      expect(hashedRes.headers.get("X-Robots-Tag")).toBeNull();
+      expect(hashedRes.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+      expect(hashedRes.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+
+      const staticRes = await serveAsset(bucket, indexableRecord, "logo.png");
+      expect(staticRes.status).toBe(200);
+      expect(staticRes.headers.get("X-Robots-Tag")).toBeNull();
+      expect(staticRes.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+      expect(staticRes.headers.get("Cache-Control")).toBe("public, max-age=300");
+    });
+
+    it("keeps X-Robots-Tag: noindex, nofollow and Referrer-Policy: no-referrer on non-indexable public shares", async () => {
+      const { bucket } = createMemoryR2();
+      await bucket.put(buildR2Key("demo", "r_1", "index.html"), "<h1>private-by-default</h1>");
+
+      for (const indexable of [false, undefined] as const) {
+        // eslint-disable-next-line no-await-in-loop -- Verify both explicit false and legacy undefined
+        const res = await serveAsset(bucket, makeRecord({ mode: "public", indexable }), "");
+        expect(res.status).toBe(200);
+        expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+        expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+        expect(res.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
+      }
+    });
+
+    it("still sends X-Robots-Tag: noindex, nofollow and Referrer-Policy: no-referrer on 404 for indexable public shares", async () => {
+      const { bucket } = createMemoryR2();
+      const res = await serveAsset(
+        bucket,
+        makeRecord({ mode: "public", indexable: true, spa: false }),
+        "missing.html",
+      );
+      expect(res.status).toBe(404);
+      expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(res.headers.get("Cache-Control")).toBeNull();
+    });
+
+    it("forces noindex, nofollow and private, no-store if a non-public KV record is tampered with indexable: true", async () => {
+      const { bucket } = createMemoryR2();
+      await bucket.put(buildR2Key("demo", "r_1", "index.html"), "<h1>secret</h1>");
+
+      for (const mode of ["token", "password"] as const) {
+        // eslint-disable-next-line no-await-in-loop -- Verify both protected modes defend in depth
+        const res = await serveAsset(bucket, makeRecord({ mode, indexable: true }), "");
+        expect(res.status).toBe(200);
+        expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+        expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+        expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+      }
+    });
   });
 
   describe("deleteR2Prefix", () => {

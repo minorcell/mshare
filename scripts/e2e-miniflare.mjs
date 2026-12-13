@@ -303,9 +303,42 @@ async function run() {
   const pubHtml = await fetch(`${baseUrl}/pub-e2e/`);
   assert.equal(pubHtml.status, 200);
   assert.equal(pubHtml.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+  assert.equal(pubHtml.headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.equal(pubHtml.headers.get("referrer-policy"), "no-referrer");
   const pubAsset = await fetch(`${baseUrl}/pub-e2e/assets/app.a1b2c3d4.js`);
   assert.equal(pubAsset.status, 200);
   assert.equal(pubAsset.headers.get("cache-control"), "public, max-age=31536000, immutable");
+
+  // 7b. Opt-in search engine indexing (--public --indexable -> --no-indexable)
+  const indexedDeploy = JSON.parse(
+    runCli(["deploy", fixtureDir, "--slug", "seo-e2e", "--public", "--indexable", "--json"]),
+  );
+  assert.equal(indexedDeploy.indexable, true);
+
+  const robotsEnabled = await fetch(`${baseUrl}/robots.txt`);
+  assert.equal(robotsEnabled.status, 200);
+  assert.equal(robotsEnabled.headers.get("cache-control"), "public, max-age=60");
+  const robotsEnabledBody = await robotsEnabled.text();
+  assert.ok(robotsEnabledBody.includes("Allow: /seo-e2e/\n"));
+  assert.ok(robotsEnabledBody.includes("Disallow: /\n"));
+  assert.ok(!robotsEnabledBody.includes("Allow: /pub-e2e/"));
+
+  const seoHtml = await fetch(`${baseUrl}/seo-e2e/`);
+  assert.equal(seoHtml.status, 200);
+  assert.equal(seoHtml.headers.get("x-robots-tag"), null);
+  assert.equal(seoHtml.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+
+  const disabledUpdate = JSON.parse(runCli(["update", "seo-e2e", "--no-indexable", "--json"]));
+  assert.equal(disabledUpdate.indexable, false);
+
+  const robotsDisabled = await fetch(`${baseUrl}/robots.txt`);
+  assert.equal(robotsDisabled.status, 200);
+  assert.equal(await robotsDisabled.text(), "User-agent: *\nDisallow: /\n");
+
+  const seoHtmlAfter = await fetch(`${baseUrl}/seo-e2e/`);
+  assert.equal(seoHtmlAfter.status, 200);
+  assert.equal(seoHtmlAfter.headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.equal(seoHtmlAfter.headers.get("referrer-policy"), "no-referrer");
 
   // 8. ADMIN_HOST + SHARE_ORIGIN dual-origin isolation on real Wrangler runtime
   const shareRoot = await rawHttpRequest(isolatedWorker.port, "/", { Host: "share.e2e.local" });
@@ -324,6 +357,48 @@ async function run() {
   });
   assert.equal(adminShare.status, 404);
 
+  // Seed an indexable public share on isolatedWorker via ADMIN_HOST and verify /robots.txt isolation
+  const isoCommit = await new Promise((resolveReq, rejectReq) => {
+    const payload = JSON.stringify({ rev: "r1", mode: "public", indexable: true });
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port: isolatedWorker.port,
+        path: "/api/shares/iso-seo/commit",
+        method: "POST",
+        headers: {
+          Host: "admin.e2e.local",
+          Authorization: "Bearer local-e2e-admin-token",
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(payload),
+        },
+      },
+      (res) => {
+        let body = "";
+        res.on("data", (chunk) => {
+          body += chunk.toString();
+        });
+        res.on("end", () => resolveReq({ status: res.statusCode ?? 0, body }));
+      },
+    );
+    req.on("error", rejectReq);
+    req.write(payload);
+    req.end();
+  });
+  assert.equal(isoCommit.status, 200);
+
+  const isoShareRobots = await rawHttpRequest(isolatedWorker.port, "/robots.txt", {
+    Host: "share.e2e.local",
+  });
+  assert.equal(isoShareRobots.status, 200);
+  assert.equal(isoShareRobots.body, "User-agent: *\nAllow: /iso-seo/\nDisallow: /\n");
+
+  const isoAdminRobots = await rawHttpRequest(isolatedWorker.port, "/robots.txt", {
+    Host: "admin.e2e.local",
+  });
+  assert.equal(isoAdminRobots.status, 200);
+  assert.equal(isoAdminRobots.body, "User-agent: *\nDisallow: /\n");
+
   console.log("Miniflare + CLI E2E passed:", {
     apiCodes,
     missCodes,
@@ -331,6 +406,7 @@ async function run() {
     cliLifecycle: "ok",
     adminCookieCsrf: "ok",
     publicCacheControl: "ok",
+    optInIndexable: "ok",
     dualOriginIsolation: "ok",
   });
 }

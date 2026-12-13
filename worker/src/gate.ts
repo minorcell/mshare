@@ -32,10 +32,18 @@ export function buildAuthCookie(slug: string, token: string): string {
   return `${cookieNameFor(slug)}=${encodeURIComponent(token)}; Path=/${slug}/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`;
 }
 
-/** 为受保护响应统一附加防索引、防缓存、防嗅探与 HSTS 安全响应头 */
-export function applySecurityHeaders(headers: Headers, isPublic: boolean): void {
-  headers.set("X-Robots-Tag", "noindex, nofollow");
-  headers.set("Referrer-Policy", "no-referrer");
+/** Apply unified security, referrer, robots, and cache headers */
+export function applySecurityHeaders(
+  headers: Headers,
+  isPublic: boolean,
+  isIndexable = false,
+): void {
+  if (isIndexable) {
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  } else {
+    headers.set("X-Robots-Tag", "noindex, nofollow");
+    headers.set("Referrer-Policy", "no-referrer");
+  }
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   if (!isPublic) {

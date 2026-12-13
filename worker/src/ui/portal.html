@@ -808,6 +808,15 @@
               : "Never expires";
             const visits = (Number(it.visits) || 0).toLocaleString();
             const toggleLabel = it.enabled ? "Revoke" : "Enable";
+            const indexPill = it.indexable ? ' <span class="mode-pill">indexable</span>' : "";
+            const indexBtn =
+              it.mode === "public"
+                ? '<button class="btn btn-sm btn-ghost" type="button" data-action="indexable" data-slug="' +
+                  slug +
+                  '">' +
+                  (it.indexable ? "Noindex" : "Index") +
+                  "</button>"
+                : "";
             return (
               "<tr>" +
               '<td><div class="slug-cell">' +
@@ -815,7 +824,9 @@
               slug +
               '/ <span class="mode-pill">' +
               mode +
-              "</span></span>" +
+              "</span>" +
+              indexPill +
+              "</span>" +
               '<span class="slug-rev">' +
               rev +
               "</span>" +
@@ -837,6 +848,7 @@
               '<button class="btn btn-sm" type="button" data-action="copy" data-slug="' +
               slug +
               '">Copy link</button>' +
+              indexBtn +
               '<button class="btn btn-sm btn-ghost" type="button" data-action="extend" data-slug="' +
               slug +
               '">+7d</button>' +
@@ -895,6 +907,14 @@
               body: JSON.stringify({ rotateToken: true }),
             });
             showToast("Rotated access token for /" + slug + "/");
+          } else if (action === "indexable") {
+            await api("/shares/" + encodeURIComponent(slug), {
+              method: "PATCH",
+              body: JSON.stringify({ indexable: !item.indexable }),
+            });
+            showToast(
+              (item.indexable ? "Disabled indexing for /" : "Enabled indexing for /") + slug + "/",
+            );
           } else if (action === "toggle") {
             await api("/shares/" + encodeURIComponent(slug), {
               method: "PATCH",
