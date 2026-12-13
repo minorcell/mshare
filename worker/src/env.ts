@@ -29,6 +29,10 @@ export interface R2BucketLike {
   }>;
 }
 
+export interface WaitUntilContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
 export interface RateLimiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }

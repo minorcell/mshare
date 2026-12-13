@@ -1,7 +1,7 @@
 import { handleAdminRequest } from "./admin.ts";
 import { serveAsset } from "./assets.ts";
 import { sweepStaleAssets } from "./cleanup.ts";
-import type { Env } from "./env.ts";
+import type { Env, WaitUntilContext } from "./env.ts";
 import { applySecurityHeaders, evaluateGate } from "./gate.ts";
 import { renderPortalPage } from "./portal.ts";
 import { checkRateLimit, getClientIp } from "./ratelimit.ts";
@@ -32,6 +32,7 @@ export async function handleFetch(
   env: Env,
   nowMs = Date.now(),
   fetchFn?: typeof fetch,
+  ctx?: WaitUntilContext,
 ): Promise<Response> {
   const url = new URL(request.url);
   const pathname = url.pathname;
@@ -109,7 +110,15 @@ export async function handleFetch(
 
   // 访问根入口时在独立 KV key 上累加访问次数，避免读路径覆写主记录
   if (subPath === "" || subPath === "index.html") {
-    await store.incrementVisits(record.slug, record.visits);
+    // KV only takes one write per second per key, so this can fail when a share gets busy
+    const counted = store.incrementVisits(record.slug, record.visits).catch((err: unknown) => {
+      console.warn("visit count failed", record.slug, err);
+    });
+    if (ctx) {
+      ctx.waitUntil(counted);
+    } else {
+      await counted;
+    }
   }
 
   return serveAsset(env.ASSETS_R2, record, subPath);
@@ -120,8 +129,8 @@ export async function handleScheduled(env: Env, nowMs = Date.now()): Promise<voi
 }
 
 export default {
-  fetch(request: Request, env: Env): Promise<Response> {
-    return handleFetch(request, env);
+  fetch(request: Request, env: Env, ctx?: WaitUntilContext): Promise<Response> {
+    return handleFetch(request, env, undefined, undefined, ctx);
   },
   scheduled(_controller: unknown, env: Env): Promise<void> {
     return handleScheduled(env);
