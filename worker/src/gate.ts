@@ -7,6 +7,7 @@ import {
   verifyTurnstileToken,
   type TurnstileConfig,
 } from "./turnstile.ts";
+import gateHtmlTemplate from "./ui/gate.html";
 
 /** 按 slug 隔离的 Cookie 名称 */
 export function cookieNameFor(slug: string): string {
@@ -46,9 +47,9 @@ export type PasswordPageReason = "none" | "invalid" | "captcha" | "ratelimit";
 
 const PASSWORD_PAGE_ERRORS: Record<PasswordPageReason, { status: number; message: string }> = {
   none: { status: 401, message: "" },
-  invalid: { status: 401, message: "口令不正确，请重试。" },
-  captcha: { status: 403, message: "人机验证未通过，请重试。" },
-  ratelimit: { status: 429, message: "请求过于频繁，请稍后再试。" },
+  invalid: { status: 401, message: "Invalid access token. Please try again." },
+  captcha: { status: 403, message: "Verification failed. Please try again." },
+  ratelimit: { status: 429, message: "Too many attempts. Please try again later." },
 };
 
 function escapeHtmlAttr(value: string): string {
@@ -59,17 +60,17 @@ function escapeHtmlAttr(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
-/** 构造 Turnstile 半配置时的 Fail-Closed 503 响应 */
+/** Fail-closed 503 response when Turnstile is only partially configured */
 export function renderTurnstileMisconfiguredResponse(): Response {
   const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
   applySecurityHeaders(headers, false);
   return new Response(
-    "Turnstile 配置不完整，请同时设置 TURNSTILE_SITE_KEY 与 TURNSTILE_SECRET_KEY",
+    "Turnstile is misconfigured: both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set.",
     { status: 503, headers },
   );
 }
 
-/** 渲染极简口令输入页面（可选内嵌 Cloudflare Turnstile 无感验证组件） */
+/** Render the standalone English password unlock page (with optional Cloudflare Turnstile) */
 export function renderPasswordPage(
   slug: string,
   reason: boolean | PasswordPageReason = false,
@@ -78,46 +79,26 @@ export function renderPasswordPage(
   const normalized: PasswordPageReason =
     reason === true ? "invalid" : reason === false ? "none" : reason;
   const { status, message } = PASSWORD_PAGE_ERRORS[normalized];
+  const safeSlug = escapeHtmlAttr(slug);
   const turnstileScript = turnstileSiteKey
     ? '\n  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'
     : "";
+  const errorBlock = message ? `\n    <div class="err">${message}</div>` : "";
   const turnstileWidget = turnstileSiteKey
-    ? `\n    <div class="cf-turnstile" data-sitekey="${escapeHtmlAttr(turnstileSiteKey)}" data-action="${TURNSTILE_UNLOCK_ACTION}" data-theme="light"></div>`
+    ? `\n    <div class="cf-turnstile" data-sitekey="${escapeHtmlAttr(turnstileSiteKey)}" data-action="${TURNSTILE_UNLOCK_ACTION}" data-theme="auto"></div>`
     : "";
 
-  const html = `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="robots" content="noindex, nofollow" />
-  <title>访问验证 - ${slug}</title>${turnstileScript}
-  <style>
-    body { margin:0; height:100vh; display:flex; align-items:center; justify-content:center;
-      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;
-      background:#f8f9fb; color:#18181b; }
-    .box { width:340px; background:#fff; border:1px solid #e4e4e7; border-radius:10px;
-      padding:24px; box-shadow:0 4px 16px rgba(0,0,0,.05); }
-    h1 { font-size:15px; margin:0 0 6px; }
-    p { font-size:12.5px; color:#71717a; margin:0 0 16px; line-height:1.5; }
-    input { width:100%; box-sizing:border-box; padding:9px 11px; border:1px solid #d4d4d8;
-      border-radius:6px; font-size:13px; margin-bottom:10px; }
-    .cf-turnstile { margin-bottom:10px; }
-    button { width:100%; padding:9px; border:none; border-radius:6px; background:#18181b;
-      color:#fff; font-size:13px; font-weight:500; cursor:pointer; }
-    .err { font-size:12px; color:#dc2626; margin-bottom:10px; }
-  </style>
-</head>
-<body>
-  <form class="box" method="POST" action="/${slug}/_unlock">
-    <h1>访问受限（${slug}）</h1>
-    <p>请输入分享口令以继续查看。</p>
-    ${message ? `<div class="err">${message}</div>` : ""}
-    <input type="password" name="token" placeholder="输入访问口令" autofocus required />${turnstileWidget}
-    <button type="submit">进入查看</button>
-  </form>
-</body>
-</html>`;
+  const replacements: Record<string, string> = {
+    SLUG: safeSlug,
+    TURNSTILE_SCRIPT: turnstileScript,
+    ERROR_BLOCK: errorBlock,
+    TURNSTILE_WIDGET: turnstileWidget,
+  };
+  const html = gateHtmlTemplate.replace(
+    /\{\{(SLUG|TURNSTILE_SCRIPT|ERROR_BLOCK|TURNSTILE_WIDGET)\}\}/g,
+    (_, key: string) => replacements[key],
+  );
+
   const headers = new Headers({
     "Content-Type": "text/html; charset=utf-8",
     "X-Frame-Options": "DENY",
@@ -151,13 +132,19 @@ export async function evaluateGate(
   if (!record.enabled) {
     const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
     applySecurityHeaders(headers, false);
-    return { allowed: false, response: new Response("该分享已下线", { status: 410, headers }) };
+    return {
+      allowed: false,
+      response: new Response("This share has been revoked.", { status: 410, headers }),
+    };
   }
 
   if (isExpired(record, nowMs)) {
     const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
     applySecurityHeaders(headers, false);
-    return { allowed: false, response: new Response("该分享已过期", { status: 410, headers }) };
+    return {
+      allowed: false,
+      response: new Response("This share has expired.", { status: 410, headers }),
+    };
   }
 
   if (record.mode === "public") {

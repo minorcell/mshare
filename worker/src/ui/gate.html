@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Unlock Share — {{SLUG}}</title>
+    {{TURNSTILE_SCRIPT}}
+    <style>
+      :root {
+        --bg: #f6f8fa;
+        --surface: #ffffff;
+        --border: #e5e7eb;
+        --border-strong: #d1d5db;
+        --text: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --accent: #4f46e5;
+        --accent-hover: #4338ca;
+        --accent-soft: rgba(79, 70, 229, 0.08);
+        --red: #dc2626;
+        --red-bg: rgba(239, 68, 68, 0.1);
+        --shadow-md: 0 8px 24px -6px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.03);
+        --ring: 0 0 0 3px rgba(79, 70, 229, 0.16);
+        --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0f17;
+          --surface: #111827;
+          --border: rgba(255, 255, 255, 0.08);
+          --border-strong: rgba(255, 255, 255, 0.14);
+          --text: #f8fafc;
+          --text-secondary: #cbd5e1;
+          --text-muted: #94a3b8;
+          --accent: #6366f1;
+          --accent-hover: #818cf8;
+          --accent-soft: rgba(99, 102, 241, 0.15);
+          --red: #f87171;
+          --red-bg: rgba(248, 113, 113, 0.14);
+          --shadow-md: 0 12px 32px -8px rgba(0, 0, 0, 0.5);
+          --ring: 0 0 0 3px rgba(99, 102, 241, 0.28);
+        }
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 32px 20px;
+        font-family: var(--sans);
+        background: var(--bg);
+        color: var(--text);
+        -webkit-font-smoothing: antialiased;
+      }
+      .card {
+        width: 100%;
+        max-width: 400px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--shadow-md);
+        padding: 28px;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 22px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .brand-mark {
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        background: var(--accent);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-family: var(--mono);
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .slug-chip {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--accent);
+        background: var(--accent-soft);
+        padding: 2px 8px;
+        border-radius: 6px;
+      }
+      h1 {
+        font-size: 18px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin-top: 6px;
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: var(--text-muted);
+        margin-bottom: 20px;
+      }
+      label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        margin-bottom: 6px;
+      }
+      input {
+        width: 100%;
+        height: 38px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 13.5px;
+        outline: none;
+        margin-bottom: 14px;
+      }
+      input:focus {
+        border-color: var(--accent);
+        box-shadow: var(--ring);
+      }
+      .cf-turnstile {
+        margin-bottom: 14px;
+      }
+      .err {
+        font-size: 12.5px;
+        color: var(--red);
+        background: var(--red-bg);
+        padding: 8px 10px;
+        border-radius: 7px;
+        margin-bottom: 14px;
+      }
+      button {
+        width: 100%;
+        height: 38px;
+        border: none;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 13.5px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      button:hover {
+        background: var(--accent-hover);
+      }
+      .footer {
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        font-size: 12px;
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+    </style>
+  </head>
+  <body>
+    <form class="card" method="POST" action="/{{SLUG}}/_unlock">
+      <div class="head">
+        <div class="brand">
+          <div class="brand-mark">m</div>
+          <span>mshare</span>
+        </div>
+        <span class="slug-chip">/{{SLUG}}/</span>
+      </div>
+      <h1>Protected Share</h1>
+      <p>This static preview requires an access token to view its pages and assets.</p>
+      {{ERROR_BLOCK}}
+      <label for="token">Access token</label>
+      <input
+        id="token"
+        type="password"
+        name="token"
+        placeholder="Enter access token"
+        autofocus
+        required
+      />{{TURNSTILE_WIDGET}}
+      <button type="submit">Unlock share</button>
+      <div class="footer">
+        <span>Path-scoped HttpOnly session</span>
+        <span>noindex · no-store</span>
+      </div>
+    </form>
+  </body>
+</html>
