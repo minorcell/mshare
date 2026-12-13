@@ -65,6 +65,37 @@ function createTestEnv(): Env {
   return { SHARES_KV, ASSETS_R2, ADMIN_TOKEN, ADMIN_SECRET };
 }
 
+async function seedPublicShare(env: Env, slug = "demo"): Promise<ShareStore> {
+  const store = new ShareStore(env.SHARES_KV);
+  await store.put({
+    slug,
+    activeRev: "r_1",
+    mode: "public",
+    encryptedToken: "",
+    expiresAt: null,
+    enabled: true,
+    spa: false,
+    visits: 0,
+    createdAt: "2026-06-01T00:00:00.000Z",
+    updatedAt: "2026-06-01T00:00:00.000Z",
+  });
+  await env.ASSETS_R2.put(buildR2Key(slug, "r_1", "index.html"), "<h1>public-demo</h1>");
+  return store;
+}
+
+function assertNotFoundWithSecurityHeaders(res: Response, body: string): void {
+  expect(res.status).toBe(404);
+  expect(body).toBe("Not Found");
+  expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+  expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+  expect(res.headers.get("Strict-Transport-Security")).toBe("max-age=31536000; includeSubDomains");
+  expect(res.headers.get("Set-Cookie")).toBeNull();
+  expect(res.headers.get("Location")).toBeNull();
+}
+
 describe("worker index", () => {
   it("处理 /healthz、/robots.txt 与根路径管理 Portal", async () => {
     const env = createTestEnv();
@@ -371,5 +402,257 @@ describe("worker index", () => {
     expect(await store.get("cron-default-exp")).toBeNull();
     expect(await env.ASSETS_R2.get(buildR2Key("cron-default-exp", "r_1", "index.html"))).toBeNull();
     expect(await env.ASSETS_R2.get(buildR2Key("cron-keep", "r_1", "index.html"))).not.toBeNull();
+  });
+
+  describe("ADMIN_HOST origin isolation", () => {
+    const ADMIN_ORIGIN = "https://admin.share.example.com";
+
+    it("isolates admin portal/API to ADMIN_HOST (normalizing case/whitespace) and blocks admin routes on share origin", async () => {
+      const env = createTestEnv();
+      env.ADMIN_HOST = "  Admin.Share.Example.com  ";
+      env.SHARE_ORIGIN = ORIGIN;
+      const store = await seedPublicShare(env, "demo");
+
+      // Obtain a valid admin session cookie from the real admin host first
+      const adminLogin = await handleFetch(
+        new Request(`${ADMIN_ORIGIN}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: ADMIN_ORIGIN,
+            "Sec-Fetch-Site": "same-origin",
+          },
+          body: JSON.stringify({ token: ADMIN_TOKEN }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(adminLogin.status).toBe(200);
+      const sessionCookie = (adminLogin.headers.get("Set-Cookie") ?? "").split(";")[0];
+      expect(sessionCookie).toMatch(/^mshare_admin_session=/);
+
+      // Share origin: / must return 404 with security headers and never leak portal HTML
+      const shareRoot = await handleFetch(new Request(`${ORIGIN}/`), env, NOW_MS);
+      const shareRootBody = await shareRoot.text();
+      assertNotFoundWithSecurityHeaders(shareRoot, shareRootBody);
+      expect(shareRootBody).not.toContain("mshare");
+
+      // Share origin: /api/shares with valid Bearer token must still return 404
+      const shareApiBearer = await handleFetch(
+        new Request(`${ORIGIN}/api/shares`, {
+          headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
+        }),
+        env,
+        NOW_MS,
+      );
+      assertNotFoundWithSecurityHeaders(shareApiBearer, await shareApiBearer.text());
+
+      // Share origin: /api/shares with valid mshare_admin_session cookie must still return 404
+      const shareApiCookie = await handleFetch(
+        new Request(`${ORIGIN}/api/shares`, {
+          headers: { Cookie: sessionCookie },
+        }),
+        env,
+        NOW_MS,
+      );
+      assertNotFoundWithSecurityHeaders(shareApiCookie, await shareApiCookie.text());
+
+      // Share origin: /api/auth/login with valid credentials must return 404 and never set a cookie
+      const shareLogin = await handleFetch(
+        new Request(`${ORIGIN}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: ORIGIN,
+            "Sec-Fetch-Site": "same-origin",
+          },
+          body: JSON.stringify({ token: ADMIN_TOKEN }),
+        }),
+        env,
+        NOW_MS,
+      );
+      assertNotFoundWithSecurityHeaders(shareLogin, await shareLogin.text());
+
+      // Share origin: share routes, /healthz, and /robots.txt continue to work normally
+      const shareRedirect = await handleFetch(
+        new Request(`${ORIGIN}/demo?token=keep`),
+        env,
+        NOW_MS,
+      );
+      expect(shareRedirect.status).toBe(308);
+      expect(shareRedirect.headers.get("Location")).toBe("/demo/?token=keep");
+
+      const sharePage = await handleFetch(new Request(`${ORIGIN}/demo/`), env, NOW_MS);
+      expect(sharePage.status).toBe(200);
+      expect(await sharePage.text()).toBe("<h1>public-demo</h1>");
+      expect(await store.getVisits("demo")).toBe(1);
+
+      const shareHealth = await handleFetch(new Request(`${ORIGIN}/healthz`), env, NOW_MS);
+      expect(shareHealth.status).toBe(200);
+      expect(await shareHealth.json()).toEqual({ status: "ok" });
+
+      const shareRobots = await handleFetch(new Request(`${ORIGIN}/robots.txt`), env, NOW_MS);
+      expect(shareRobots.status).toBe(200);
+      expect(await shareRobots.text()).toBe("User-agent: *\nDisallow: /\n");
+    });
+
+    it("serves portal/API on ADMIN_HOST and blocks all share routes (no 308 redirect, no content leak)", async () => {
+      const env = createTestEnv();
+      env.ADMIN_HOST = "  Admin.Share.Example.com  ";
+      env.SHARE_ORIGIN = ORIGIN;
+      const store = await seedPublicShare(env, "demo");
+
+      // Admin origin: / serves Admin Portal
+      const portalRes = await handleFetch(new Request(`${ADMIN_ORIGIN}/`), env, NOW_MS);
+      expect(portalRes.status).toBe(200);
+      expect(await portalRes.text()).toContain("mshare 分享管理");
+
+      // Admin origin: /api/auth/login and /api/shares work normally
+      const loginRes = await handleFetch(
+        new Request(`${ADMIN_ORIGIN}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: ADMIN_ORIGIN,
+            "Sec-Fetch-Site": "same-origin",
+          },
+          body: JSON.stringify({ token: ADMIN_TOKEN }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(loginRes.status).toBe(200);
+      const sessionCookie = (loginRes.headers.get("Set-Cookie") ?? "").split(";")[0];
+
+      const listRes = await handleFetch(
+        new Request(`${ADMIN_ORIGIN}/api/shares`, {
+          headers: { Cookie: sessionCookie },
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(listRes.status).toBe(200);
+      const listBody = (await listRes.json()) as {
+        items: Array<{ slug: string; shareUrl: string }>;
+      };
+      expect(listBody.items).toHaveLength(1);
+      expect(listBody.items[0].shareUrl).toBe(`${ORIGIN}/demo/`);
+
+      // Admin origin: /healthz and /robots.txt return 200
+      const healthRes = await handleFetch(new Request(`${ADMIN_ORIGIN}/healthz`), env, NOW_MS);
+      expect(healthRes.status).toBe(200);
+      expect(await healthRes.json()).toEqual({ status: "ok" });
+
+      const robotsRes = await handleFetch(new Request(`${ADMIN_ORIGIN}/robots.txt`), env, NOW_MS);
+      expect(robotsRes.status).toBe(200);
+      expect(await robotsRes.text()).toBe("User-agent: *\nDisallow: /\n");
+
+      // Admin origin: /demo (without trailing slash) returns 404, never 308 redirect
+      const adminShareNoSlash = await handleFetch(new Request(`${ADMIN_ORIGIN}/demo`), env, NOW_MS);
+      assertNotFoundWithSecurityHeaders(adminShareNoSlash, await adminShareNoSlash.text());
+
+      // Admin origin: /demo/ and /demo/index.html return 404 even for an existing public share, and never increment visits
+      const adminShareRoot = await handleFetch(new Request(`${ADMIN_ORIGIN}/demo/`), env, NOW_MS);
+      assertNotFoundWithSecurityHeaders(adminShareRoot, await adminShareRoot.text());
+
+      const adminShareFile = await handleFetch(
+        new Request(`${ADMIN_ORIGIN}/demo/index.html`),
+        env,
+        NOW_MS,
+      );
+      assertNotFoundWithSecurityHeaders(adminShareFile, await adminShareFile.text());
+      expect(await store.getVisits("demo")).toBe(0);
+
+      // Admin origin: cross-origin CSRF mutation from share origin is rejected with 403
+      const crossOriginMutation = await handleFetch(
+        new Request(`${ADMIN_ORIGIN}/api/shares/demo/revoke`, {
+          method: "POST",
+          headers: {
+            Cookie: sessionCookie,
+            Origin: ORIGIN,
+            "Sec-Fetch-Site": "same-site",
+          },
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(crossOriginMutation.status).toBe(403);
+    });
+
+    it("rejects lookalike, prefix, suffix, and subdomain hostnames as non-admin hosts", async () => {
+      const env = createTestEnv();
+      env.ADMIN_HOST = "admin.share.example.com";
+      await seedPublicShare(env, "demo");
+
+      const lookalikeOrigins = [
+        "https://evil-admin.share.example.com",
+        "https://admin.share.example.com.evil.com",
+        "https://sub.admin.share.example.com",
+        "https://admin.share.example.co",
+      ];
+
+      await Promise.all(
+        lookalikeOrigins.map(async (badOrigin) => {
+          const rootRes = await handleFetch(new Request(`${badOrigin}/`), env, NOW_MS);
+          assertNotFoundWithSecurityHeaders(rootRes, await rootRes.text());
+
+          const apiRes = await handleFetch(
+            new Request(`${badOrigin}/api/shares`, {
+              headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
+            }),
+            env,
+            NOW_MS,
+          );
+          assertNotFoundWithSecurityHeaders(apiRes, await apiRes.text());
+
+          const loginRes = await handleFetch(
+            new Request(`${badOrigin}/api/auth/login`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Origin: badOrigin,
+                "Sec-Fetch-Site": "same-origin",
+              },
+              body: JSON.stringify({ token: ADMIN_TOKEN }),
+            }),
+            env,
+            NOW_MS,
+          );
+          assertNotFoundWithSecurityHeaders(loginRes, await loginRes.text());
+        }),
+      );
+    });
+
+    it("preserves single-domain backwards compatibility when ADMIN_HOST is unset or whitespace-only", async () => {
+      await Promise.all(
+        [undefined, "", "   "].map(async (adminHost) => {
+          const env = createTestEnv();
+          env.ADMIN_HOST = adminHost;
+          await seedPublicShare(env, "demo");
+
+          const portalRes = await handleFetch(new Request(`${ORIGIN}/`), env, NOW_MS);
+          expect(portalRes.status).toBe(200);
+          expect(await portalRes.text()).toContain("mshare 分享管理");
+
+          const apiRes = await handleFetch(
+            new Request(`${ORIGIN}/api/shares`, {
+              headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
+            }),
+            env,
+            NOW_MS,
+          );
+          expect(apiRes.status).toBe(200);
+          expect(((await apiRes.json()) as { items: unknown[] }).items).toHaveLength(1);
+
+          const redirectRes = await handleFetch(new Request(`${ORIGIN}/demo`), env, NOW_MS);
+          expect(redirectRes.status).toBe(308);
+          expect(redirectRes.headers.get("Location")).toBe("/demo/");
+
+          const shareRes = await handleFetch(new Request(`${ORIGIN}/demo/`), env, NOW_MS);
+          expect(shareRes.status).toBe(200);
+          expect(await shareRes.text()).toBe("<h1>public-demo</h1>");
+        }),
+      );
+    });
   });
 });

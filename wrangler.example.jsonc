@@ -56,8 +56,11 @@
       },
     },
   ],
-  // 可选：启用 Cloudflare Turnstile 无感人机验证（需同时通过 wrangler secret put TURNSTILE_SECRET_KEY 写入密钥）
+  // Optional: enable dedicated admin hostname isolation and/or Cloudflare Turnstile
+  // Add { "pattern": "admin.share.example.com", "custom_domain": true } to `routes` when using ADMIN_HOST.
   // "vars": {
+  //   "ADMIN_HOST": "admin.share.example.com",
+  //   "SHARE_ORIGIN": "https://share.example.com",
   //   "TURNSTILE_SITE_KEY": "REPLACE_WITH_TURNSTILE_SITE_KEY",
   // },
 }
