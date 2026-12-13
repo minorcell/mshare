@@ -10,21 +10,13 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@minorcell/mshare">
-    <img src="https://img.shields.io/npm/v/@minorcell/mshare?color=18181B" alt="npm" />
-  </a>
-  <a href="https://github.com/minorcell/mshare/actions/workflows/ci.yml">
-    <img src="https://github.com/minorcell/mshare/actions/workflows/ci.yml/badge.svg" alt="CI" />
-  </a>
-  <a href="https://codecov.io/gh/minorcell/mshare">
-    <img src="https://codecov.io/gh/minorcell/mshare/graph/badge.svg?token=CRcjaSgraI" alt="Codecov" />
-  </a>
+  <a href="https://www.npmjs.com/package/@minorcell/mshare"><img src="https://img.shields.io/npm/v/@minorcell/mshare?color=18181B" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/@minorcell/mshare"><img src="https://img.shields.io/npm/dt/@minorcell/mshare?color=18181B" alt="npm downloads" /></a>
+  <a href="https://github.com/minorcell/mshare/actions/workflows/ci.yml"><img src="https://github.com/minorcell/mshare/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://codecov.io/gh/minorcell/mshare"><img src="https://codecov.io/gh/minorcell/mshare/graph/badge.svg?token=CRcjaSgraI" alt="Codecov" /></a>
   <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Cloudflare-Workers%20%2B%20R2%20%2B%20KV-F38020?logo=cloudflare&logoColor=white" alt="Cloudflare" />
-  <img src="https://img.shields.io/badge/Coverage-100%25-059669" alt="100% Coverage" />
-  <a href="./LICENSE">
-    <img src="https://img.shields.io/github/license/minorcell/mshare?color=10b981" alt="MIT License" />
-  </a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/minorcell/mshare?color=10b981" alt="MIT License" /></a>
 </p>
 
 <p align="center">
