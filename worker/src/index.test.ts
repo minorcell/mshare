@@ -110,7 +110,7 @@ describe("worker index", () => {
 
     const portal = await handleFetch(new Request(`${ORIGIN}/`), env, NOW_MS);
     expect(portal.status).toBe(200);
-    expect(await portal.text()).toContain("mshare 分享管理");
+    expect(await portal.text()).toContain("mshare — Admin Portal");
     expect(portal.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   });
 
@@ -505,7 +505,7 @@ describe("worker index", () => {
       // Admin origin: / serves Admin Portal
       const portalRes = await handleFetch(new Request(`${ADMIN_ORIGIN}/`), env, NOW_MS);
       expect(portalRes.status).toBe(200);
-      expect(await portalRes.text()).toContain("mshare 分享管理");
+      expect(await portalRes.text()).toContain("mshare — Admin Portal");
 
       // Admin origin: /api/auth/login and /api/shares work normally
       const loginRes = await handleFetch(
@@ -632,7 +632,7 @@ describe("worker index", () => {
 
           const portalRes = await handleFetch(new Request(`${ORIGIN}/`), env, NOW_MS);
           expect(portalRes.status).toBe(200);
-          expect(await portalRes.text()).toContain("mshare 分享管理");
+          expect(await portalRes.text()).toContain("mshare — Admin Portal");
 
           const apiRes = await handleFetch(
             new Request(`${ORIGIN}/api/shares`, {

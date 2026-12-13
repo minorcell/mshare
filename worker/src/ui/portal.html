@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>mshare — Admin Portal</title>
+    <script>
+      (function () {
+        var saved = null;
+        try {
+          saved = localStorage.getItem("mshare_theme");
+        } catch {}
+        var prefersDark =
+          window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute(
+          "data-theme",
+          saved || (prefersDark ? "dark" : "light"),
+        );
+      })();
+    </script>
+    <style>
+      :root {
+        --bg: #f6f8fa;
+        --surface: #ffffff;
+        --surface-subtle: #f9fafb;
+        --surface-hover: #f3f4f6;
+        --border: #e5e7eb;
+        --border-strong: #d1d5db;
+        --text: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --accent: #4f46e5;
+        --accent-hover: #4338ca;
+        --accent-soft: rgba(79, 70, 229, 0.08);
+        --green: #059669;
+        --green-bg: rgba(16, 185, 129, 0.1);
+        --red: #dc2626;
+        --red-bg: rgba(239, 68, 68, 0.1);
+        --gray-bg: rgba(100, 116, 139, 0.12);
+        --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+        --shadow-md: 0 8px 24px -6px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.03);
+        --ring: 0 0 0 3px rgba(79, 70, 229, 0.16);
+        --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+
+      html[data-theme="dark"] {
+        --bg: #0b0f17;
+        --surface: #111827;
+        --surface-subtle: #161f30;
+        --surface-hover: #1e293b;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.14);
+        --text: #f8fafc;
+        --text-secondary: #cbd5e1;
+        --text-muted: #94a3b8;
+        --accent: #6366f1;
+        --accent-hover: #818cf8;
+        --accent-soft: rgba(99, 102, 241, 0.15);
+        --green: #34d399;
+        --green-bg: rgba(52, 211, 153, 0.12);
+        --red: #f87171;
+        --red-bg: rgba(248, 113, 113, 0.14);
+        --gray-bg: rgba(148, 163, 184, 0.14);
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+        --shadow-md: 0 12px 32px -8px rgba(0, 0, 0, 0.5);
+        --ring: 0 0 0 3px rgba(99, 102, 241, 0.28);
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: var(--sans);
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        -webkit-font-smoothing: antialiased;
+        font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        transition:
+          background 150ms ease,
+          color 150ms ease;
+      }
+      .hidden {
+        display: none !important;
+      }
+
+      .topbar {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+      .topbar-inner {
+        max-width: 1080px;
+        margin: 0 auto;
+        height: 58px;
+        padding: 0 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 600;
+        font-size: 15px;
+        letter-spacing: -0.01em;
+      }
+      .brand-mark {
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        background: var(--accent);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-family: var(--mono);
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .brand-tag {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-muted);
+        background: var(--surface-subtle);
+        border: 1px solid var(--border);
+        padding: 2px 7px;
+        border-radius: 999px;
+      }
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 11px;
+        border-radius: 7px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-secondary);
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition:
+          background 120ms ease,
+          border-color 120ms ease,
+          color 120ms ease;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        background: var(--surface-hover);
+        color: var(--text);
+        border-color: var(--border-strong);
+      }
+      .btn-primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .btn-primary:hover {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+        color: #fff;
+      }
+      .btn-ghost {
+        border-color: transparent;
+        background: transparent;
+      }
+      .btn-ghost:hover {
+        background: var(--surface-hover);
+        border-color: transparent;
+      }
+      .btn-sm {
+        height: 27px;
+        padding: 0 9px;
+        font-size: 12px;
+        border-radius: 6px;
+      }
+      .btn-danger {
+        color: var(--red);
+      }
+      .btn-danger:hover {
+        background: var(--red-bg);
+        border-color: transparent;
+        color: var(--red);
+      }
+
+      .container {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 28px 24px 64px;
+      }
+      .page-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+      }
+      .page-head h1 {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .page-head p {
+        font-size: 13px;
+        color: var(--text-muted);
+        margin-top: 3px;
+      }
+      .origin-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--text-secondary);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        padding: 5px 10px;
+        border-radius: 7px;
+      }
+      .dot-live {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--green);
+      }
+
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: var(--shadow-sm);
+        margin-bottom: 20px;
+        overflow: hidden;
+      }
+      .stat {
+        padding: 16px 20px;
+        border-right: 1px solid var(--border);
+      }
+      .stat:last-child {
+        border-right: none;
+      }
+      .stat-label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .stat-value {
+        margin-top: 6px;
+        font-size: 24px;
+        font-weight: 650;
+        letter-spacing: -0.025em;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat-sub {
+        margin-top: 3px;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+      .search-input {
+        width: 260px;
+        height: 34px;
+        padding: 0 11px;
+        border-radius: 7px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 13px;
+        outline: none;
+        transition:
+          border-color 120ms ease,
+          box-shadow 120ms ease;
+      }
+      .search-input:focus {
+        border-color: var(--accent);
+        box-shadow: var(--ring);
+      }
+      .segmented {
+        display: inline-flex;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 2px;
+        gap: 2px;
+      }
+      .segmented button {
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 12.5px;
+        font-weight: 500;
+        padding: 5px 11px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .segmented button.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: var(--shadow-sm);
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th {
+        text-align: left;
+        padding: 10px 16px;
+        font-size: 11.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-muted);
+        background: var(--surface-subtle);
+        border-bottom: 1px solid var(--border);
+      }
+      td {
+        padding: 13px 16px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: middle;
+      }
+      tbody tr:last-child td {
+        border-bottom: none;
+      }
+      tbody tr:hover td {
+        background: var(--surface-subtle);
+      }
+
+      .slug-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .slug-name {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-family: var(--mono);
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text);
+      }
+      .slug-rev {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+      .mode-pill {
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 500;
+        padding: 1px 6px;
+        border-radius: 5px;
+        background: var(--surface-subtle);
+        border: 1px solid var(--border);
+        color: var(--text-secondary);
+      }
+      .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .status-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .status-active {
+        color: var(--green);
+        background: var(--green-bg);
+      }
+      .status-revoked {
+        color: var(--text-muted);
+        background: var(--gray-bg);
+      }
+      .status-expired {
+        color: var(--red);
+        background: var(--red-bg);
+      }
+
+      .num {
+        font-variant-numeric: tabular-nums;
+        font-weight: 500;
+      }
+      .muted {
+        color: var(--text-muted);
+        font-size: 12.5px;
+      }
+      .row-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+      }
+      .empty {
+        padding: 44px 24px;
+        text-align: center;
+        color: var(--text-muted);
+        font-size: 13.5px;
+      }
+
+      .auth-shell {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 32px 20px;
+      }
+      .auth-card {
+        width: 100%;
+        max-width: 400px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--shadow-md);
+        padding: 28px;
+      }
+      .auth-brand {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 22px;
+      }
+      .auth-card h2 {
+        font-size: 18px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+      .auth-desc {
+        margin-top: 6px;
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: var(--text-muted);
+        margin-bottom: 20px;
+      }
+      .field-label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        margin-bottom: 6px;
+      }
+      .field-input {
+        width: 100%;
+        height: 38px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 13.5px;
+        outline: none;
+        margin-bottom: 14px;
+        transition:
+          border-color 120ms ease,
+          box-shadow 120ms ease;
+      }
+      .field-input:focus {
+        border-color: var(--accent);
+        box-shadow: var(--ring);
+      }
+      .auth-error {
+        font-size: 12.5px;
+        color: var(--red);
+        background: var(--red-bg);
+        padding: 8px 10px;
+        border-radius: 7px;
+        margin-bottom: 14px;
+      }
+      .auth-submit {
+        width: 100%;
+        height: 38px;
+        font-size: 13.5px;
+      }
+      .auth-footer {
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        font-size: 12px;
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .toast {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        background: #0f172a;
+        color: #f8fafc;
+        font-size: 12.5px;
+        font-weight: 500;
+        padding: 9px 14px;
+        border-radius: 8px;
+        box-shadow: var(--shadow-md);
+        opacity: 0;
+        transform: translateY(8px);
+        pointer-events: none;
+        transition:
+          opacity 150ms ease,
+          transform 150ms ease;
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      @media (max-width: 760px) {
+        .stats-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .stat:nth-child(2) {
+          border-right: none;
+        }
+        .stat:nth-child(1),
+        .stat:nth-child(2) {
+          border-bottom: 1px solid var(--border);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loginView" class="auth-shell hidden">
+      <form class="auth-card" id="loginForm">
+        <div class="auth-brand">
+          <div class="brand">
+            <div class="brand-mark">m</div>
+            <span>mshare</span>
+          </div>
+          <span class="brand-tag">Admin Portal</span>
+        </div>
+        <h2>Sign in to Admin</h2>
+        <p class="auth-desc">
+          Enter your <code style="font-family: var(--mono); font-size: 12px">ADMIN_TOKEN</code> to
+          manage controlled static shares.
+        </p>
+        <div id="loginError" class="auth-error hidden"></div>
+        <label class="field-label" for="tok">Admin token</label>
+        <input
+          class="field-input"
+          id="tok"
+          type="password"
+          placeholder="Enter your ADMIN_TOKEN"
+          autocomplete="current-password"
+          required
+          autofocus
+        />
+        <button class="btn btn-primary auth-submit" type="submit">Continue</button>
+        <div class="auth-footer">
+          <span>Signed HttpOnly session cookie</span>
+          <span>12h TTL</span>
+        </div>
+      </form>
+    </div>
+
+    <div id="dashboardView" class="hidden">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="brand">
+            <div class="brand-mark">m</div>
+            <span>mshare</span>
+            <span class="brand-tag">Admin</span>
+          </div>
+          <div class="topbar-actions">
+            <button class="btn btn-ghost" id="themeBtn" type="button">Dark mode</button>
+            <button class="btn" id="cleanupBtn" type="button">Run cleanup</button>
+            <button class="btn" id="refreshBtn" type="button">Refresh</button>
+            <button class="btn btn-ghost" id="logoutBtn" type="button">Sign out</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="container">
+        <div class="page-head">
+          <div>
+            <h1>Shared Deployments</h1>
+            <p>Manage access tokens, expiration windows, and active revisions.</p>
+          </div>
+          <div class="origin-chip">
+            <span class="dot-live"></span>
+            <span id="hostLabel"></span>
+          </div>
+        </div>
+
+        <section class="stats-grid">
+          <div class="stat">
+            <div class="stat-label">Active Shares</div>
+            <div class="stat-value" id="statActive">0</div>
+            <div class="stat-sub" id="statTotal">0 total stored</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Total Visits</div>
+            <div class="stat-value" id="statVisits">0</div>
+            <div class="stat-sub">Decoupled KV counters</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Protected</div>
+            <div class="stat-value" id="statProtected">0</div>
+            <div class="stat-sub" id="statPublic">0 public</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Expiring &lt; 48h</div>
+            <div class="stat-value" id="statExpiring">0</div>
+            <div class="stat-sub">7d post-expiry grace</div>
+          </div>
+        </section>
+
+        <div class="toolbar">
+          <input
+            class="search-input"
+            id="searchInput"
+            type="search"
+            placeholder="Filter by slug..."
+          />
+          <div class="segmented" id="statusFilter">
+            <button type="button" class="active" data-filter="all">All</button>
+            <button type="button" data-filter="active">Active</button>
+            <button type="button" data-filter="revoked">Revoked</button>
+            <button type="button" data-filter="expired">Expired</button>
+          </div>
+        </div>
+
+        <div class="card" id="tableCard"></div>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      let allItems = [];
+      let currentFilter = "all";
+      let toastTimer = null;
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+      }
+
+      function syncThemeLabel() {
+        const theme = document.documentElement.getAttribute("data-theme") || "light";
+        document.getElementById("themeBtn").textContent =
+          theme === "dark" ? "Light mode" : "Dark mode";
+      }
+
+      function toggleTheme() {
+        const cur = document.documentElement.getAttribute("data-theme") || "light";
+        const next = cur === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try {
+          localStorage.setItem("mshare_theme", next);
+        } catch {}
+        syncThemeLabel();
+      }
+
+      function showLogin(err = "") {
+        document.getElementById("dashboardView").classList.add("hidden");
+        document.getElementById("loginView").classList.remove("hidden");
+        const errEl = document.getElementById("loginError");
+        if (err) {
+          errEl.textContent = err;
+          errEl.classList.remove("hidden");
+        } else {
+          errEl.classList.add("hidden");
+        }
+        document.getElementById("tok").focus();
+      }
+
+      function showDashboard() {
+        document.getElementById("loginView").classList.add("hidden");
+        document.getElementById("dashboardView").classList.remove("hidden");
+        document.getElementById("hostLabel").textContent = location.host;
+      }
+
+      async function api(path, init = {}) {
+        const res = await fetch("/api" + path, {
+          credentials: "same-origin",
+          ...init,
+          headers: { "Content-Type": "application/json", ...(init.headers || {}) },
+        });
+        if (res.status === 401) {
+          showLogin();
+          throw new Error("unauthorized");
+        }
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.message || "Request failed");
+        }
+        return res.json();
+      }
+
+      function getStatus(it) {
+        if (!it.enabled) return "revoked";
+        if (it.expired) return "expired";
+        return "active";
+      }
+
+      function formatExpiry(expiresAt, expired) {
+        if (!expiresAt) return "Never";
+        const diffMs = Date.parse(expiresAt) - Date.now();
+        const absHours = Math.round(Math.abs(diffMs) / 3600000);
+        if (expired || diffMs <= 0) {
+          return absHours < 24
+            ? "Expired " + Math.max(1, absHours) + "h ago"
+            : "Expired " + Math.round(absHours / 24) + "d ago";
+        }
+        if (absHours < 48) return "In " + Math.max(1, absHours) + "h";
+        return "In " + Math.round(absHours / 24) + "d";
+      }
+
+      function renderStats() {
+        const now = Date.now();
+        const active = allItems.filter((it) => getStatus(it) === "active").length;
+        const totalVisits = allItems.reduce((sum, it) => sum + (Number(it.visits) || 0), 0);
+        const protectedCount = allItems.filter((it) => it.mode !== "public").length;
+        const publicCount = allItems.length - protectedCount;
+        const expiringSoon = allItems.filter((it) => {
+          if (!it.expiresAt || !it.enabled || it.expired) return false;
+          const left = Date.parse(it.expiresAt) - now;
+          return left > 0 && left <= 48 * 3600000;
+        }).length;
+
+        document.getElementById("statActive").textContent = String(active);
+        document.getElementById("statTotal").textContent = allItems.length + " total stored";
+        document.getElementById("statVisits").textContent = totalVisits.toLocaleString();
+        document.getElementById("statProtected").textContent = String(protectedCount);
+        document.getElementById("statPublic").textContent = publicCount + " public";
+        document.getElementById("statExpiring").textContent = String(expiringSoon);
+      }
+
+      function renderTable() {
+        const card = document.getElementById("tableCard");
+        const query = document.getElementById("searchInput").value.trim().toLowerCase();
+        const filtered = allItems.filter((it) => {
+          const st = getStatus(it);
+          if (currentFilter !== "all" && st !== currentFilter) return false;
+          return !query || it.slug.toLowerCase().includes(query);
+        });
+
+        if (!filtered.length) {
+          const msg = allItems.length
+            ? "No shares match the current filter."
+            : "No shares yet. Run `mshare deploy ./dist` to publish your first static preview.";
+          card.innerHTML = '<div class="empty">' + escapeHtml(msg) + "</div>";
+          return;
+        }
+
+        const rows = filtered
+          .map((it) => {
+            const st = getStatus(it);
+            const label = st[0].toUpperCase() + st.slice(1);
+            const slug = escapeHtml(it.slug);
+            const rev = escapeHtml(it.activeRev);
+            const mode = escapeHtml(it.mode);
+            const expText = escapeHtml(formatExpiry(it.expiresAt, it.expired));
+            const expTitle = it.expiresAt
+              ? escapeHtml(new Date(it.expiresAt).toLocaleString())
+              : "Never expires";
+            const visits = (Number(it.visits) || 0).toLocaleString();
+            const toggleLabel = it.enabled ? "Revoke" : "Enable";
+            return (
+              "<tr>" +
+              '<td><div class="slug-cell">' +
+              '<span class="slug-name">/' +
+              slug +
+              '/ <span class="mode-pill">' +
+              mode +
+              "</span></span>" +
+              '<span class="slug-rev">' +
+              rev +
+              "</span>" +
+              "</div></td>" +
+              '<td><span class="status-badge status-' +
+              st +
+              '"><span class="status-dot"></span>' +
+              label +
+              "</span></td>" +
+              '<td class="muted" title="' +
+              expTitle +
+              '">' +
+              expText +
+              "</td>" +
+              '<td class="num">' +
+              visits +
+              "</td>" +
+              '<td><div class="row-actions">' +
+              '<button class="btn btn-sm" type="button" data-action="copy" data-slug="' +
+              slug +
+              '">Copy link</button>' +
+              '<button class="btn btn-sm btn-ghost" type="button" data-action="extend" data-slug="' +
+              slug +
+              '">+7d</button>' +
+              '<button class="btn btn-sm btn-ghost" type="button" data-action="rotate" data-slug="' +
+              slug +
+              '">Rotate</button>' +
+              '<button class="btn btn-sm btn-ghost" type="button" data-action="toggle" data-slug="' +
+              slug +
+              '">' +
+              toggleLabel +
+              "</button>" +
+              '<button class="btn btn-sm btn-ghost btn-danger" type="button" data-action="delete" data-slug="' +
+              slug +
+              '">Delete</button>' +
+              "</div></td>" +
+              "</tr>"
+            );
+          })
+          .join("");
+
+        card.innerHTML =
+          "<table><thead><tr>" +
+          "<th>Share</th><th>Status</th><th>Expires</th><th>Visits</th>" +
+          '<th style="text-align:right;">Actions</th>' +
+          "</tr></thead><tbody>" +
+          rows +
+          "</tbody></table>";
+      }
+
+      async function loadShares() {
+        const data = await api("/shares");
+        allItems = data.items || [];
+        showDashboard();
+        renderStats();
+        renderTable();
+      }
+
+      async function handleRowAction(action, slug) {
+        const item = allItems.find((it) => it.slug === slug);
+        if (!item) return;
+        try {
+          if (action === "copy") {
+            await navigator.clipboard.writeText(item.shareUrl);
+            showToast("Copied link for /" + slug + "/");
+            return;
+          }
+          if (action === "extend") {
+            await api("/shares/" + encodeURIComponent(slug), {
+              method: "PATCH",
+              body: JSON.stringify({ ttl: "7d", enabled: true }),
+            });
+            showToast("Extended /" + slug + "/ by 7 days");
+          } else if (action === "rotate") {
+            await api("/shares/" + encodeURIComponent(slug), {
+              method: "PATCH",
+              body: JSON.stringify({ rotateToken: true }),
+            });
+            showToast("Rotated access token for /" + slug + "/");
+          } else if (action === "toggle") {
+            await api("/shares/" + encodeURIComponent(slug), {
+              method: "PATCH",
+              body: JSON.stringify({ enabled: !item.enabled }),
+            });
+            showToast((item.enabled ? "Revoked /" : "Re-enabled /") + slug + "/");
+          } else if (action === "delete") {
+            if (!confirm("Permanently delete /" + slug + "/ and all its R2 files?")) return;
+            await api("/shares/" + encodeURIComponent(slug), { method: "DELETE" });
+            showToast("Deleted /" + slug + "/");
+          }
+          await loadShares();
+        } catch (err) {
+          if (err && err.message !== "unauthorized") showToast(err.message || "Action failed");
+        }
+      }
+
+      document.getElementById("loginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const token = document.getElementById("tok").value.trim();
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+        if (!res.ok) {
+          showLogin("Invalid admin token. Please try again.");
+          return;
+        }
+        document.getElementById("tok").value = "";
+        try {
+          await loadShares();
+        } catch {
+          showLogin("Failed to load shares. Please try again.");
+        }
+      });
+
+      document.getElementById("logoutBtn").addEventListener("click", async () => {
+        await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(
+          () => {},
+        );
+        allItems = [];
+        showLogin();
+      });
+
+      document.getElementById("refreshBtn").addEventListener("click", async () => {
+        try {
+          await loadShares();
+          showToast("Refreshed");
+        } catch {}
+      });
+
+      document.getElementById("cleanupBtn").addEventListener("click", async () => {
+        try {
+          const res = await api("/cleanup", { method: "POST" });
+          showToast(
+            "Cleaned " +
+              res.deletedExpiredShares +
+              " expired shares, " +
+              (res.deletedExpiredObjects + res.deletedOrphanObjects) +
+              " R2 objects",
+          );
+          await loadShares();
+        } catch (err) {
+          if (err && err.message !== "unauthorized") showToast(err.message || "Cleanup failed");
+        }
+      });
+
+      document.getElementById("themeBtn").addEventListener("click", toggleTheme);
+      document.getElementById("searchInput").addEventListener("input", renderTable);
+      document.getElementById("statusFilter").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-filter]");
+        if (!btn) return;
+        currentFilter = btn.dataset.filter;
+        document
+          .querySelectorAll("#statusFilter button")
+          .forEach((b) => b.classList.toggle("active", b === btn));
+        renderTable();
+      });
+      document.getElementById("tableCard").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-action]");
+        if (!btn) return;
+        handleRowAction(btn.dataset.action, btn.dataset.slug);
+      });
+
+      syncThemeLabel();
+      loadShares().catch(() => showLogin());
+    </script>
+  </body>
+</html>

@@ -81,6 +81,13 @@ jobs:
             "main": "worker/src/index.ts",
             "compatibility_date": "2026-12-12",
             "workers_dev": false,
+            "rules": [
+              {
+                "type": "Text",
+                "globs": ["**/*.html"],
+                "fallthrough": true
+              }
+            ],
             "observability": {
               "enabled": true,
               "traces": {

@@ -7,11 +7,15 @@ import {
   evaluateGate,
   parseCookie,
   renderPasswordPage,
+  renderTurnstileMisconfiguredResponse,
+  type PasswordPageReason,
 } from "./gate.ts";
 import type { ShareRecord } from "./share.ts";
 
 const ADMIN_SECRET = "test-admin-secret";
 const NOW_MS = Date.parse("2026-06-01T00:00:00.000Z");
+const CJK_REGEX = /[\u4e00-\u9fff]/;
+const PLACEHOLDER_REGEX = /\{\{[^}]+\}\}/;
 
 async function createRecord(
   overrides: Partial<ShareRecord> = {},
@@ -39,19 +43,38 @@ async function createRecord(
   };
 }
 
+function assertGateHtmlSecurityHeaders(res: Response): void {
+  expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+  expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+  expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+  expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(res.headers.get("Strict-Transport-Security")).toBe("max-age=31536000; includeSubDomains");
+  expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+}
+
+function assertPlainTextSecurityHeaders(res: Response): void {
+  expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+  expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+  expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(res.headers.get("Strict-Transport-Security")).toBe("max-age=31536000; includeSubDomains");
+  expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+}
+
 describe("gate", () => {
   describe("cookie helpers", () => {
-    it("cookieNameFor 将短横线替换为下划线", () => {
+    it("cookieNameFor replaces hyphens with underscores", () => {
       expect(cookieNameFor("my-demo-1")).toBe("mshare_t_my_demo_1");
     });
 
-    it("parseCookie 正确解析编码值并跳过空头与非法片段", () => {
+    it("parseCookie decodes URI-encoded values and skips empty or malformed segments", () => {
       expect(parseCookie(null, "a")).toBe("");
       expect(parseCookie("malformed; foo=bar%20baz; other=1", "foo")).toBe("bar baz");
       expect(parseCookie("foo=1; bar=2", "missing")).toBe("");
     });
 
-    it("buildAuthCookie 生成带作用域与安全属性的 Set-Cookie 字符串", () => {
+    it("buildAuthCookie produces a path-scoped HttpOnly Secure SameSite=Lax cookie header", () => {
       const cookie = buildAuthCookie("my-demo", "a+b=c");
       expect(cookie).toBe(
         "mshare_t_my_demo=a%2Bb%3Dc; Path=/my-demo/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800",
@@ -60,11 +83,15 @@ describe("gate", () => {
   });
 
   describe("applySecurityHeaders", () => {
-    it("非公开资源设置防缓存头，公开资源不设置 Cache-Control", () => {
+    it("sets Cache-Control private, no-store for non-public responses and omits it for public responses", () => {
       const privateHeaders = new Headers();
       applySecurityHeaders(privateHeaders, false);
       expect(privateHeaders.get("X-Robots-Tag")).toBe("noindex, nofollow");
       expect(privateHeaders.get("Referrer-Policy")).toBe("no-referrer");
+      expect(privateHeaders.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(privateHeaders.get("Strict-Transport-Security")).toBe(
+        "max-age=31536000; includeSubDomains",
+      );
       expect(privateHeaders.get("Cache-Control")).toBe("private, no-store");
 
       const publicHeaders = new Headers();
@@ -76,36 +103,110 @@ describe("gate", () => {
   });
 
   describe("renderPasswordPage", () => {
-    it("根据 invalid 标志渲染是否包含错误提示的 401 页面", async () => {
-      const first = renderPasswordPage("my-demo", false);
-      expect(first.status).toBe(401);
-      expect(first.headers.get("Content-Type")).toContain("text/html");
-      expect(first.headers.get("Cache-Control")).toBe("private, no-store");
-      const firstHtml = await first.text();
-      expect(firstHtml).toContain('action="/my-demo/_unlock"');
-      expect(firstHtml).not.toContain("口令不正确");
+    it("renders English unlock gate for all 4 reasons with expected status codes, headers, and zero CJK/placeholders", async () => {
+      const cases: Array<{
+        reason: PasswordPageReason;
+        status: number;
+        expectedMessage: string | null;
+        retryAfter: string | null;
+      }> = [
+        { reason: "none", status: 401, expectedMessage: null, retryAfter: null },
+        {
+          reason: "invalid",
+          status: 401,
+          expectedMessage: "Invalid access token. Please try again.",
+          retryAfter: null,
+        },
+        {
+          reason: "captcha",
+          status: 403,
+          expectedMessage: "Verification failed. Please try again.",
+          retryAfter: null,
+        },
+        {
+          reason: "ratelimit",
+          status: 429,
+          expectedMessage: "Too many attempts. Please try again later.",
+          retryAfter: "60",
+        },
+      ];
 
-      const retry = renderPasswordPage("my-demo", true);
-      expect(retry.status).toBe(401);
-      expect(await retry.text()).toContain("口令不正确，请重试。");
+      await Promise.all(
+        cases.map(async (tc) => {
+          const res = renderPasswordPage("my-demo", tc.reason);
+          expect(res.status).toBe(tc.status);
+          expect(res.headers.get("Retry-After")).toBe(tc.retryAfter);
+          assertGateHtmlSecurityHeaders(res);
 
-      const captcha = renderPasswordPage("my-demo", "captcha", 'site"&<key>');
-      expect(captcha.status).toBe(403);
-      const captchaHtml = await captcha.text();
-      expect(captchaHtml).toContain("人机验证未通过，请重试。");
-      expect(captchaHtml).toContain("https://challenges.cloudflare.com/turnstile/v0/api.js");
-      expect(captchaHtml).toContain('data-sitekey="site&quot;&amp;&lt;key&gt;"');
-      expect(captchaHtml).toContain('data-action="unlock"');
+          const html = await res.text();
+          expect(html).toContain('<html lang="en">');
+          expect(html).toContain('action="/my-demo/_unlock"');
+          expect(html).toContain("<title>Unlock Share — my-demo</title>");
+          expect(CJK_REGEX.test(html)).toBe(false);
+          expect(PLACEHOLDER_REGEX.test(html)).toBe(false);
+          expect(html).not.toContain("challenges.cloudflare.com/turnstile");
 
-      const limited = renderPasswordPage("my-demo", "ratelimit");
-      expect(limited.status).toBe(429);
-      expect(limited.headers.get("Retry-After")).toBe("60");
-      expect(await limited.text()).toContain("请求过于频繁，请稍后再试。");
+          if (tc.expectedMessage) {
+            expect(html).toContain(`<div class="err">${tc.expectedMessage}</div>`);
+          } else {
+            expect(html).not.toContain('<div class="err">');
+          }
+        }),
+      );
+
+      // Boolean shorthands (default false -> none, true -> invalid)
+      const defaultRes = renderPasswordPage("my-demo");
+      expect(defaultRes.status).toBe(401);
+      expect(await defaultRes.text()).not.toContain('<div class="err">');
+
+      const trueRes = renderPasswordPage("my-demo", true);
+      expect(trueRes.status).toBe(401);
+      expect(await trueRes.text()).toContain("Invalid access token. Please try again.");
+    });
+
+    it("escapes HTML special characters in slug and turnstileSiteKey to prevent XSS", async () => {
+      const xssSlug = 'demo"><script>alert(1)</script>&x';
+      const xssSiteKey = 'site"&<key>';
+
+      const res = renderPasswordPage(xssSlug, "captcha", xssSiteKey);
+      expect(res.status).toBe(403);
+      assertGateHtmlSecurityHeaders(res);
+
+      const html = await res.text();
+      expect(CJK_REGEX.test(html)).toBe(false);
+      expect(PLACEHOLDER_REGEX.test(html)).toBe(false);
+
+      // Raw HTML tags must never appear unescaped
+      expect(html).not.toContain("<script>alert(1)</script>");
+      expect(html).not.toContain("<key>");
+
+      const escapedSlug = "demo&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&amp;x";
+      expect(html).toContain(`<title>Unlock Share — ${escapedSlug}</title>`);
+      expect(html).toContain(`action="/${escapedSlug}/_unlock"`);
+      expect(html).toContain(`/${escapedSlug}/`);
+
+      expect(html).toContain("https://challenges.cloudflare.com/turnstile/v0/api.js");
+      expect(html).toContain('data-sitekey="site&quot;&amp;&lt;key&gt;"');
+      expect(html).toContain('data-action="unlock"');
+      expect(html).toContain('data-theme="auto"');
+    });
+  });
+
+  describe("renderTurnstileMisconfiguredResponse", () => {
+    it("returns fail-closed 503 plain English response with security headers", async () => {
+      const res = renderTurnstileMisconfiguredResponse();
+      expect(res.status).toBe(503);
+      assertPlainTextSecurityHeaders(res);
+      const body = await res.text();
+      expect(body).toBe(
+        "Turnstile is misconfigured: both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set.",
+      );
+      expect(CJK_REGEX.test(body)).toBe(false);
     });
   });
 
   describe("evaluateGate", () => {
-    it("下线或已过期的分享返回 410", async () => {
+    it("returns 410 with clean English text and security headers for revoked or expired shares", async () => {
       const disabled = await createRecord({ enabled: false });
       const res1 = await evaluateGate(
         new Request("https://share.example.com/my-demo/"),
@@ -117,7 +218,10 @@ describe("gate", () => {
       expect(res1.allowed).toBe(false);
       if (!res1.allowed) {
         expect(res1.response.status).toBe(410);
-        expect(await res1.response.text()).toBe("该分享已下线");
+        assertPlainTextSecurityHeaders(res1.response);
+        const body = await res1.response.text();
+        expect(body).toBe("This share has been revoked.");
+        expect(CJK_REGEX.test(body)).toBe(false);
       }
 
       const expired = await createRecord({ expiresAt: "2026-05-01T00:00:00.000Z" });
@@ -130,11 +234,14 @@ describe("gate", () => {
       expect(res2.allowed).toBe(false);
       if (!res2.allowed) {
         expect(res2.response.status).toBe(410);
-        expect(await res2.response.text()).toBe("该分享已过期");
+        assertPlainTextSecurityHeaders(res2.response);
+        const body = await res2.response.text();
+        expect(body).toBe("This share has expired.");
+        expect(CJK_REGEX.test(body)).toBe(false);
       }
     });
 
-    it("public 模式直接放行", async () => {
+    it("allows public shares directly without authentication", async () => {
       const record = await createRecord({ mode: "public" });
       const res = await evaluateGate(
         new Request("https://share.example.com/my-demo/"),
@@ -146,7 +253,7 @@ describe("gate", () => {
       expect(res).toEqual({ allowed: true });
     });
 
-    it("POST /<slug>/_unlock 校验表单口令，成功 302 写 Cookie，失败或空值返回 401 页面", async () => {
+    it("validates POST /<slug>/_unlock form token: 302 + Set-Cookie on match, 401 gate on invalid/empty", async () => {
       const record = await createRecord({ mode: "password" }, "pass-ok");
 
       const okForm = new FormData();
@@ -183,7 +290,9 @@ describe("gate", () => {
       expect(badRes.allowed).toBe(false);
       if (!badRes.allowed) {
         expect(badRes.response.status).toBe(401);
-        expect(await badRes.response.text()).toContain("口令不正确");
+        const html = await badRes.response.text();
+        expect(html).toContain("Invalid access token. Please try again.");
+        expect(CJK_REGEX.test(html)).toBe(false);
       }
 
       const emptyForm = new FormData();
@@ -200,10 +309,11 @@ describe("gate", () => {
       expect(emptyRes.allowed).toBe(false);
       if (!emptyRes.allowed) {
         expect(emptyRes.response.status).toBe(401);
+        expect(await emptyRes.response.text()).toContain("Invalid access token. Please try again.");
       }
     });
 
-    it("token 模式支持 ?token= 直达并剔除 token 参数后 302 重定向，错误 token 返回 401 页", async () => {
+    it("supports ?token= direct unlock in token mode with clean redirect, and 401 gate on wrong token", async () => {
       const record = await createRecord({ mode: "token" }, "tok-123");
 
       const okRes = await evaluateGate(
@@ -230,11 +340,13 @@ describe("gate", () => {
       expect(badRes.allowed).toBe(false);
       if (!badRes.allowed) {
         expect(badRes.response.status).toBe(401);
-        expect(await badRes.response.text()).toContain("口令不正确");
+        const html = await badRes.response.text();
+        expect(html).toContain("Invalid access token. Please try again.");
+        expect(CJK_REGEX.test(html)).toBe(false);
       }
     });
 
-    it("已携带合法 Cookie 放行，未认证时根入口返回口令页、子资源返回 401 纯文本", async () => {
+    it("allows requests with valid cookie, serves 401 HTML gate on root/index.html, and 401 plain text on sub-assets", async () => {
       const record = await createRecord({ mode: "token" }, "tok-123");
 
       const authed = await evaluateGate(
@@ -258,7 +370,7 @@ describe("gate", () => {
       expect(rootUnauthed.allowed).toBe(false);
       if (!rootUnauthed.allowed) {
         expect(rootUnauthed.response.status).toBe(401);
-        expect(rootUnauthed.response.headers.get("Content-Type")).toContain("text/html");
+        assertGateHtmlSecurityHeaders(rootUnauthed.response);
       }
 
       const indexUnauthed = await evaluateGate(
@@ -271,7 +383,7 @@ describe("gate", () => {
       expect(indexUnauthed.allowed).toBe(false);
       if (!indexUnauthed.allowed) {
         expect(indexUnauthed.response.status).toBe(401);
-        expect(indexUnauthed.response.headers.get("Content-Type")).toContain("text/html");
+        assertGateHtmlSecurityHeaders(indexUnauthed.response);
       }
 
       const assetUnauthed = await evaluateGate(
@@ -284,11 +396,12 @@ describe("gate", () => {
       expect(assetUnauthed.allowed).toBe(false);
       if (!assetUnauthed.allowed) {
         expect(assetUnauthed.response.status).toBe(401);
+        assertPlainTextSecurityHeaders(assetUnauthed.response);
         expect(await assetUnauthed.response.text()).toBe("Unauthorized");
       }
     });
 
-    it("支持 UNLOCK_RATE_LIMITER 拦截高频解锁与错误 ?token= 探测", async () => {
+    it("enforces UNLOCK_RATE_LIMITER on high-frequency POST unlocks and wrong ?token= probes", async () => {
       const record = await createRecord({ mode: "token" }, "tok-123");
       let count = 0;
       const unlockRateLimiter = {
@@ -333,6 +446,9 @@ describe("gate", () => {
       if (!blocked.allowed) {
         expect(blocked.response.status).toBe(429);
         expect(blocked.response.headers.get("Retry-After")).toBe("60");
+        expect(await blocked.response.text()).toContain(
+          "Too many attempts. Please try again later.",
+        );
       }
 
       const badQueryBlocked = await evaluateGate(
@@ -348,13 +464,16 @@ describe("gate", () => {
       expect(badQueryBlocked.allowed).toBe(false);
       if (!badQueryBlocked.allowed) {
         expect(badQueryBlocked.response.status).toBe(429);
+        expect(badQueryBlocked.response.headers.get("Retry-After")).toBe("60");
       }
     });
 
-    it("启用 Turnstile 时先验人机再验口令，半配置按 Fail-Closed 返回 503", async () => {
+    it("verifies Turnstile before token when enabled, and fails closed with 503 when misconfigured", async () => {
       const record = await createRecord({ mode: "token" }, "pass-ok");
+      const expectedMisconfiguredBody =
+        "Turnstile is misconfigured: both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set.";
 
-      // 半配置：根入口、错误 ?token= 与 POST _unlock 均返回 503
+      // Partially configured Turnstile: root entry, invalid ?token=, and POST _unlock all fail closed with 503
       const misconfigured = { state: "misconfigured" as const };
       const m1 = await evaluateGate(
         new Request("https://share.example.com/my-demo/"),
@@ -365,7 +484,10 @@ describe("gate", () => {
         { turnstile: misconfigured },
       );
       expect(m1.allowed).toBe(false);
-      if (!m1.allowed) expect(m1.response.status).toBe(503);
+      if (!m1.allowed) {
+        expect(m1.response.status).toBe(503);
+        expect(await m1.response.text()).toBe(expectedMisconfiguredBody);
+      }
 
       const m2 = await evaluateGate(
         new Request("https://share.example.com/my-demo/?token=wrong"),
@@ -376,7 +498,10 @@ describe("gate", () => {
         { turnstile: misconfigured },
       );
       expect(m2.allowed).toBe(false);
-      if (!m2.allowed) expect(m2.response.status).toBe(503);
+      if (!m2.allowed) {
+        expect(m2.response.status).toBe(503);
+        expect(await m2.response.text()).toBe(expectedMisconfiguredBody);
+      }
 
       const mForm = new FormData();
       mForm.set("token", "pass-ok");
@@ -389,9 +514,12 @@ describe("gate", () => {
         { turnstile: misconfigured },
       );
       expect(m3.allowed).toBe(false);
-      if (!m3.allowed) expect(m3.response.status).toBe(503);
+      if (!m3.allowed) {
+        expect(m3.response.status).toBe(503);
+        expect(await m3.response.text()).toBe(expectedMisconfiguredBody);
+      }
 
-      // 完整配置：缺失 cf-turnstile-response 直接 403
+      // Fully configured Turnstile: missing cf-turnstile-response returns 403
       const enabled = { state: "enabled" as const, siteKey: "site-key", secretKey: "sec-key" };
       const failForm = new FormData();
       failForm.set("token", "pass-ok");
@@ -409,10 +537,12 @@ describe("gate", () => {
       expect(noCaptcha.allowed).toBe(false);
       if (!noCaptcha.allowed) {
         expect(noCaptcha.response.status).toBe(403);
-        expect(await noCaptcha.response.text()).toContain("人机验证未通过");
+        const html = await noCaptcha.response.text();
+        expect(html).toContain("Verification failed. Please try again.");
+        expect(CJK_REGEX.test(html)).toBe(false);
       }
 
-      // 完整配置：人机通过 + 口令正确返回 302
+      // Fully configured Turnstile: valid Turnstile + valid token returns 302 with auth cookie
       const okForm = new FormData();
       okForm.set("token", "pass-ok");
       okForm.set("cf-turnstile-response", "valid-cf-token");

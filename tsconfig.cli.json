@@ -9,6 +9,6 @@
     "moduleResolution": "NodeNext",
     "types": ["node"]
   },
-  "include": ["cli/src"],
+  "include": ["cli/src", "worker/src/ui/html.d.ts"],
   "exclude": ["**/*.test.ts"]
 }
