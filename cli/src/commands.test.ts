@@ -22,6 +22,7 @@ function makeView(overrides: Partial<ShareAdminView> = {}): ShareAdminView {
     enabled: true,
     expired: false,
     spa: false,
+    indexable: false,
     visits: 0,
     createdAt: "2026-06-01T00:00:00.000Z",
     updatedAt: "2026-06-01T00:00:00.000Z",
@@ -296,6 +297,101 @@ describe("cli commands", () => {
       });
       expect(JSON.parse(jsonLines[0]).token).toBe("p123");
     });
+
+    it("supports --public --indexable, --mode public --no-indexable, and fails fast before upload on invalid flag combinations", async () => {
+      const dir = makeTempDir();
+      writeFileSync(join(dir, "index.html"), "<h1>indexable</h1>");
+
+      // --indexable without --public or --mode public must throw BEFORE uploading any files
+      const neverCalledFetch = vi.fn<typeof fetch>();
+      await expect(
+        runCli(["deploy", dir, "--slug", "demo", "--indexable"], {
+          env: ENV,
+          fetchImpl: neverCalledFetch,
+          stdout: () => {},
+        }),
+      ).rejects.toThrow("--indexable requires --mode public (or --public)");
+      expect(neverCalledFetch).not.toHaveBeenCalled();
+
+      await expect(
+        runCli(["deploy", dir, "--slug", "demo", "--mode", "token", "--indexable"], {
+          env: ENV,
+          fetchImpl: neverCalledFetch,
+          stdout: () => {},
+        }),
+      ).rejects.toThrow("--indexable requires --mode public (or --public)");
+      expect(neverCalledFetch).not.toHaveBeenCalled();
+
+      // Combining --indexable and --no-indexable throws conflict error BEFORE upload
+      await expect(
+        runCli(["deploy", dir, "--slug", "demo", "--public", "--indexable", "--no-indexable"], {
+          env: ENV,
+          fetchImpl: neverCalledFetch,
+          stdout: () => {},
+        }),
+      ).rejects.toThrow("Cannot combine --indexable and --no-indexable");
+      expect(neverCalledFetch).not.toHaveBeenCalled();
+
+      // --public --indexable succeeds, sends indexable: true, and prints Index:   indexable
+      let commitBody: Record<string, unknown> | undefined;
+      const enableFetch: typeof fetch = async (input, init) => {
+        if (String(input).endsWith("/commit")) {
+          commitBody = JSON.parse(init?.body as string);
+          return new Response(
+            JSON.stringify(
+              makeView({
+                mode: "public",
+                token: "",
+                indexable: true,
+                shareUrl: "https://share.example.com/demo/",
+              }),
+            ),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      };
+      const enableLines: string[] = [];
+      await runCli(["deploy", dir, "--slug", "demo", "--public", "--indexable"], {
+        env: ENV,
+        fetchImpl: enableFetch,
+        revGenerator: () => "r_idx1",
+        stdout: (l) => enableLines.push(l),
+      });
+      expect(commitBody?.mode).toBe("public");
+      expect(commitBody?.indexable).toBe(true);
+      expect(enableLines).toContain("Index:   indexable");
+
+      // --mode public --no-indexable sends indexable: false and omits Index:   indexable
+      let disableCommitBody: Record<string, unknown> | undefined;
+      const disableFetch: typeof fetch = async (input, init) => {
+        if (String(input).endsWith("/commit")) {
+          disableCommitBody = JSON.parse(init?.body as string);
+          return new Response(
+            JSON.stringify(
+              makeView({
+                mode: "public",
+                token: "",
+                indexable: false,
+                shareUrl: "https://share.example.com/demo/",
+              }),
+            ),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      };
+      const disableLines: string[] = [];
+      await runCli(["deploy", dir, "--slug", "demo", "--mode", "public", "--no-indexable"], {
+        env: ENV,
+        fetchImpl: disableFetch,
+        revGenerator: () => "r_idx2",
+        stdout: (l) => disableLines.push(l),
+      });
+      expect(disableCommitBody?.mode).toBe("public");
+      expect(disableCommitBody?.indexable).toBe(false);
+      expect(disableLines).not.toContain("Index:   indexable");
+    });
   });
 
   describe("list / info / rotate / update / revoke / delete / prune", () => {
@@ -346,8 +442,15 @@ describe("cli commands", () => {
       );
 
       const items = [
-        makeView({ slug: "sec", mode: "password", token: "pass-9", visits: 12, spa: true }),
-        makeView({ slug: "pub", mode: "public", token: "", expiresAt: null }),
+        makeView({
+          slug: "sec",
+          mode: "password",
+          token: "pass-9",
+          visits: 12,
+          spa: true,
+          indexable: false,
+        }),
+        makeView({ slug: "pub", mode: "public", token: "", expiresAt: null, indexable: true }),
       ];
       const fetchItems: typeof fetch = async () =>
         new Response(JSON.stringify({ items }), { status: 200 });
@@ -366,6 +469,7 @@ describe("cli commands", () => {
       expect(secLines).toContain("Token:     pass-9");
       expect(secLines).toContain("Visits:    12");
       expect(secLines).toContain("SPA:       true");
+      expect(secLines).toContain("Indexable: false");
 
       const pubLines: string[] = [];
       await runCli(["info", "pub"], {
@@ -374,6 +478,7 @@ describe("cli commands", () => {
         stdout: (l) => pubLines.push(l),
       });
       expect(pubLines.some((l) => l.startsWith("Token:"))).toBe(false);
+      expect(pubLines).toContain("Indexable: true");
       expect(pubLines).toContain("Expires:   never");
 
       const jsonLines: string[] = [];
@@ -705,6 +810,52 @@ describe("cli commands", () => {
         }),
       ).rejects.toThrow(/部分过期分享项清理失败: exp-2 \(.*r2 fail/);
       expect(zeroDelText).toEqual([]);
+    });
+
+    it("update supports --indexable, --no-indexable, and rejects conflicting flags", async () => {
+      const neverCalledFetch = vi.fn<typeof fetch>();
+      await expect(
+        runCli(["update", "pub", "--indexable", "--no-indexable"], {
+          env: ENV,
+          fetchImpl: neverCalledFetch,
+          stdout: () => {},
+        }),
+      ).rejects.toThrow("Cannot combine --indexable and --no-indexable");
+      expect(neverCalledFetch).not.toHaveBeenCalled();
+
+      const payloads: Array<Record<string, unknown>> = [];
+      const updateFetch: typeof fetch = async (_input, init) => {
+        const body = JSON.parse(init?.body as string) as Record<string, unknown>;
+        payloads.push(body);
+        return new Response(
+          JSON.stringify(
+            makeView({
+              slug: "pub",
+              mode: "public",
+              token: "",
+              indexable: Boolean(body.indexable),
+              shareUrl: "https://share.example.com/pub/",
+            }),
+          ),
+          { status: 200 },
+        );
+      };
+
+      const enableOut: string[] = [];
+      await runCli(["update", "pub", "--indexable"], {
+        env: ENV,
+        fetchImpl: updateFetch,
+        stdout: (l) => enableOut.push(l),
+      });
+      expect(payloads[0].indexable).toBe(true);
+
+      const disableOut: string[] = [];
+      await runCli(["update", "pub", "--no-indexable"], {
+        env: ENV,
+        fetchImpl: updateFetch,
+        stdout: (l) => disableOut.push(l),
+      });
+      expect(payloads[1].indexable).toBe(false);
     });
   });
 });

@@ -100,6 +100,30 @@ describe("gate", () => {
       expect(publicHeaders.get("Referrer-Policy")).toBe("no-referrer");
       expect(publicHeaders.get("Cache-Control")).toBeNull();
     });
+
+    it("omits X-Robots-Tag and sets strict-origin-when-cross-origin only when isIndexable is true", () => {
+      const indexablePublic = new Headers();
+      applySecurityHeaders(indexablePublic, true, true);
+      expect(indexablePublic.get("X-Robots-Tag")).toBeNull();
+      expect(indexablePublic.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+      expect(indexablePublic.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(indexablePublic.get("Strict-Transport-Security")).toBe(
+        "max-age=31536000; includeSubDomains",
+      );
+      expect(indexablePublic.get("Cache-Control")).toBeNull();
+
+      const nonIndexablePublic = new Headers();
+      applySecurityHeaders(nonIndexablePublic, true, false);
+      expect(nonIndexablePublic.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect(nonIndexablePublic.get("Referrer-Policy")).toBe("no-referrer");
+      expect(nonIndexablePublic.get("Cache-Control")).toBeNull();
+
+      const nonIndexablePrivate = new Headers();
+      applySecurityHeaders(nonIndexablePrivate, false, false);
+      expect(nonIndexablePrivate.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect(nonIndexablePrivate.get("Referrer-Policy")).toBe("no-referrer");
+      expect(nonIndexablePrivate.get("Cache-Control")).toBe("private, no-store");
+    });
   });
 
   describe("renderPasswordPage", () => {

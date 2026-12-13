@@ -24,11 +24,11 @@ const HELP_TEXT = `用法: mshare <command> [选项]
   whoami [--json]                                     查看当前登录状态与配置来源
   logout                                              删除本地网关配置
   deploy <path> --slug <name> [选项]                  发布目录或单文件 HTML
-    --mode token|password|public  --public  --ttl 7d  --spa  --token <t>  --rotate-token  --json
+    --mode token|password|public  --public  --indexable  --no-indexable  --ttl 7d  --spa  --token <t>  --rotate-token  --json
   list [--status active|expired|disabled] [--json]    查看全部分享项
   info <slug> [--json]                                查看单个分享项完整详情与口令
   update <slug> [选项]                                更新模式、有效期、口令或重新启用
-    --mode <m>  --ttl <t>  --token <t>  --rotate-token  --enable  --spa  --json
+    --mode <m>  --ttl <t>  --token <t>  --rotate-token  --enable  --spa  --indexable  --no-indexable  --json
   rotate <slug> | --all [--json]                      滚动单个或全部在线受控分享口令
   revoke <slug>                                       立即下线分享项（返回 410）
   delete <slug>                                       彻底删除 KV 元数据与 R2 文件
@@ -67,6 +67,17 @@ export function parseCliArgs(argv: string[]): {
 function getStringFlag(flags: Record<string, string | boolean>, key: string): string | undefined {
   const v = flags[key];
   return typeof v === "string" ? v : undefined;
+}
+
+function getIndexableFlag(flags: Record<string, string | boolean>): boolean | undefined {
+  const enable = Boolean(flags.indexable);
+  const disable = Boolean(flags["no-indexable"]);
+  if (enable && disable) {
+    throw new Error("Cannot combine --indexable and --no-indexable");
+  }
+  if (enable) return true;
+  if (disable) return false;
+  return undefined;
 }
 
 function getShareStatus(item: ShareAdminView): ShareStatus {
@@ -161,20 +172,25 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
         "用法: mshare deploy <dir-or-html> --slug <name> [--mode token|password|public] [--ttl 7d]",
       );
     }
+    const mode: ShareMode | undefined = flags.public
+      ? "public"
+      : (getStringFlag(flags, "mode") as ShareMode | undefined);
+    const indexable = getIndexableFlag(flags);
+    if (indexable === true && mode !== "public") {
+      throw new Error("--indexable requires --mode public (or --public)");
+    }
     const files = collectFiles(targetPath);
     if (files.length === 0) {
       throw new Error(`目录下没有可上传的静态文件: ${targetPath}`);
     }
     const rev = (deps.revGenerator ?? (() => `r_${randomHex(4)}`))();
     await Promise.all(files.map((file) => client.uploadFile(slug, rev, file)));
-    const mode: ShareMode | undefined = flags.public
-      ? "public"
-      : (getStringFlag(flags, "mode") as ShareMode | undefined);
     const view = await client.commit(slug, {
       rev,
       mode,
       ttl: getStringFlag(flags, "ttl"),
       spa: Boolean(flags.spa),
+      indexable,
       token: getStringFlag(flags, "token"),
       rotateToken: Boolean(flags["rotate-token"]),
     });
@@ -185,6 +201,9 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     out(`发布成功 (${files.length} 个文件)`);
     out(`URL:     ${view.shareUrl}`);
     out(`Mode:    ${view.mode}`);
+    if (view.indexable) {
+      out(`Index:   indexable`);
+    }
     if (view.mode === "password" && view.token) {
       out(`Token:   ${view.token}`);
     }
@@ -238,6 +257,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       out(`Token:     ${view.token}`);
     }
     out(`SPA:       ${view.spa}`);
+    out(`Indexable: ${view.indexable}`);
     out(`Visits:    ${view.visits}`);
     out(`Revision:  ${view.activeRev}`);
     out(`Expires:   ${view.expiresAt ?? "never"}`);
@@ -308,6 +328,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
         "用法: mshare update <slug> [--ttl 14d] [--mode token|password|public] [--rotate-token]",
       );
     }
+    const indexable = getIndexableFlag(flags);
     const view = await client.update(slug, {
       mode: getStringFlag(flags, "mode") as ShareMode | undefined,
       ttl: getStringFlag(flags, "ttl"),
@@ -315,6 +336,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       token: getStringFlag(flags, "token"),
       enabled: flags.enable ? true : undefined,
       spa: flags.spa ? true : undefined,
+      indexable,
     });
     if (asJson) {
       out(JSON.stringify(view));

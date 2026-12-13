@@ -17,6 +17,7 @@ const SAMPLE_VIEW: ShareAdminView = {
   enabled: true,
   expired: false,
   spa: false,
+  indexable: false,
   visits: 0,
   createdAt: "2026-06-01T00:00:00.000Z",
   updatedAt: "2026-06-01T00:00:00.000Z",

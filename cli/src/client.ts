@@ -8,6 +8,7 @@ export interface CommitOptions {
   mode?: ShareMode;
   ttl?: string;
   spa?: boolean;
+  indexable?: boolean;
   token?: string;
   rotateToken?: boolean;
 }
@@ -17,6 +18,7 @@ export interface UpdateOptions {
   ttl?: string;
   enabled?: boolean;
   spa?: boolean;
+  indexable?: boolean;
   rotateToken?: boolean;
   token?: string;
 }

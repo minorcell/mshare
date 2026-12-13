@@ -13,8 +13,10 @@ export interface ShareRecord {
   /** 过期时间戳（ISO 字符串）；null 表示永久有效 */
   expiresAt: string | null;
   enabled: boolean;
-  /** 是否开启单页应用回退（未命中静态文件时回退 index.html） */
+  /** Whether SPA fallback is enabled (serves index.html when static asset is missing) */
   spa: boolean;
+  /** Whether search engines may index this public share (default false) */
+  indexable?: boolean;
   visits: number;
   createdAt: string;
   updatedAt: string;
@@ -49,6 +51,11 @@ export function parseTtlToExpiresAt(ttl: string, nowMs = Date.now()): string | n
   }
   const unitMs = match[2] === "m" ? 60_000 : match[2] === "h" ? 3_600_000 : 86_400_000;
   return new Date(nowMs + amount * unitMs).toISOString();
+}
+
+/** Check whether a share is explicitly opted in to search engine indexing */
+export function isIndexableShare(record: Pick<ShareRecord, "mode" | "indexable">): boolean {
+  return record.mode === "public" && record.indexable === true;
 }
 
 /** 判断分享项是否已过期 */

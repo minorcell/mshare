@@ -703,4 +703,162 @@ describe("worker index", () => {
       );
     });
   });
+
+  describe("opt-in search engine indexing and /robots.txt", () => {
+    it("returns Disallow: / with Cache-Control: public, max-age=60 when no shares are indexable", async () => {
+      const env = createTestEnv();
+      await seedPublicShare(env, "non-indexable-pub");
+
+      const res = await handleFetch(new Request(`${ORIGIN}/robots.txt`), env, NOW_MS);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+      expect(res.headers.get("Cache-Control")).toBe("public, max-age=60");
+      expect(await res.text()).toBe("User-agent: *\nDisallow: /\n");
+    });
+
+    it("lists only active, non-expired, indexable public slugs sorted lexicographically on share host", async () => {
+      const env = createTestEnv();
+      const store = new ShareStore(env.SHARES_KV);
+      const base = {
+        activeRev: "r_1",
+        encryptedToken: "",
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        visits: 0,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      };
+
+      const [tokEnc, passEnc] = await Promise.all([
+        encryptToken("tok-1", ADMIN_SECRET),
+        encryptToken("pass-1", ADMIN_SECRET),
+      ]);
+
+      await Promise.all([
+        // Active indexable public shares (unsorted order)
+        store.put({ ...base, slug: "zebra-docs", mode: "public", indexable: true }),
+        store.put({
+          ...base,
+          slug: "alpha-site",
+          mode: "public",
+          indexable: true,
+          expiresAt: "2026-06-08T00:00:00.000Z",
+        }),
+        // Non-indexable public share
+        store.put({ ...base, slug: "pub-hidden", mode: "public", indexable: false }),
+        // Legacy public share without indexable field
+        store.put({ ...base, slug: "pub-legacy", mode: "public" }),
+        // Revoked indexable public share
+        store.put({
+          ...base,
+          slug: "revoked-idx",
+          mode: "public",
+          indexable: true,
+          enabled: false,
+        }),
+        // Expired indexable public share
+        store.put({
+          ...base,
+          slug: "expired-idx",
+          mode: "public",
+          indexable: true,
+          expiresAt: "2026-05-31T23:59:59.000Z",
+        }),
+        // Tampered non-public shares with indexable: true must never appear in robots.txt
+        store.put({
+          ...base,
+          slug: "tampered-token",
+          mode: "token",
+          encryptedToken: tokEnc,
+          indexable: true,
+        }),
+        store.put({
+          ...base,
+          slug: "tampered-pass",
+          mode: "password",
+          encryptedToken: passEnc,
+          indexable: true,
+        }),
+      ]);
+
+      const res = await handleFetch(new Request(`${ORIGIN}/robots.txt`), env, NOW_MS);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+      expect(res.headers.get("Cache-Control")).toBe("public, max-age=60");
+      expect(await res.text()).toBe(
+        "User-agent: *\nAllow: /alpha-site/\nAllow: /zebra-docs/\nDisallow: /\n",
+      );
+    });
+
+    it("always returns Disallow: / on ADMIN_HOST even when active indexable public shares exist", async () => {
+      const env = createTestEnv();
+      env.ADMIN_HOST = "admin.share.example.com";
+      env.SHARE_ORIGIN = ORIGIN;
+      const store = new ShareStore(env.SHARES_KV);
+      await store.put({
+        slug: "public-landing",
+        activeRev: "r_1",
+        mode: "public",
+        encryptedToken: "",
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        indexable: true,
+        visits: 0,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      });
+
+      const shareRobots = await handleFetch(new Request(`${ORIGIN}/robots.txt`), env, NOW_MS);
+      expect(shareRobots.status).toBe(200);
+      expect(await shareRobots.text()).toBe(
+        "User-agent: *\nAllow: /public-landing/\nDisallow: /\n",
+      );
+
+      const adminRobots = await handleFetch(
+        new Request("https://admin.share.example.com/robots.txt"),
+        env,
+        NOW_MS,
+      );
+      expect(adminRobots.status).toBe(200);
+      expect(adminRobots.headers.get("Cache-Control")).toBe("public, max-age=60");
+      expect(await adminRobots.text()).toBe("User-agent: *\nDisallow: /\n");
+    });
+
+    it("returns 410 Gone with X-Robots-Tag: noindex, nofollow for revoked or expired indexable public shares", async () => {
+      const env = createTestEnv();
+      const store = new ShareStore(env.SHARES_KV);
+      const base = {
+        activeRev: "r_1",
+        mode: "public" as const,
+        encryptedToken: "",
+        spa: false,
+        indexable: true,
+        visits: 0,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      };
+
+      await store.put({ ...base, slug: "revoked-pub", enabled: false, expiresAt: null });
+      await store.put({
+        ...base,
+        slug: "expired-pub",
+        enabled: true,
+        expiresAt: "2026-05-01T00:00:00.000Z",
+      });
+      await env.ASSETS_R2.put(buildR2Key("revoked-pub", "r_1", "index.html"), "<h1>revoked</h1>");
+      await env.ASSETS_R2.put(buildR2Key("expired-pub", "r_1", "index.html"), "<h1>expired</h1>");
+
+      const revokedRes = await handleFetch(new Request(`${ORIGIN}/revoked-pub/`), env, NOW_MS);
+      expect(revokedRes.status).toBe(410);
+      expect(revokedRes.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect(revokedRes.headers.get("Referrer-Policy")).toBe("no-referrer");
+
+      const expiredRes = await handleFetch(new Request(`${ORIGIN}/expired-pub/`), env, NOW_MS);
+      expect(expiredRes.status).toBe(410);
+      expect(expiredRes.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect(expiredRes.headers.get("Referrer-Policy")).toBe("no-referrer");
+    });
+  });
 });

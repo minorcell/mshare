@@ -1340,4 +1340,242 @@ describe("admin", () => {
       expect(crossOriginRevoke.status).toBe(403);
     });
   });
+
+  describe("opt-in indexable validation and persistence", () => {
+    it("POST /shares/:slug/commit validates indexable type and public-only constraint", async () => {
+      const { env, kvMap } = createTestEnv();
+
+      // Rejects non-boolean indexable values
+      for (const badValue of ["true", 1, null, {}]) {
+        // eslint-disable-next-line no-await-in-loop -- Sequentially verify invalid payloads
+        const res = await handleAdminRequest(
+          authRequest("/shares/bad-idx/commit", {
+            method: "POST",
+            body: JSON.stringify({ rev: "r_1", mode: "public", indexable: badValue }),
+          }),
+          env,
+          NOW_MS,
+        );
+        expect(res.status).toBe(400);
+        // eslint-disable-next-line no-await-in-loop -- Inspect error body
+        expect(await res.json()).toEqual({
+          error: "invalid_indexable",
+          message: "indexable must be a boolean",
+        });
+      }
+
+      // Rejects indexable: true for token, password, and omitted (defaults to token) modes
+      for (const mode of ["token", "password", undefined] as const) {
+        // eslint-disable-next-line no-await-in-loop -- Sequentially verify non-public rejections
+        const res = await handleAdminRequest(
+          authRequest("/shares/non-pub-idx/commit", {
+            method: "POST",
+            body: JSON.stringify({ rev: "r_1", mode, indexable: true }),
+          }),
+          env,
+          NOW_MS,
+        );
+        expect(res.status).toBe(400);
+        // eslint-disable-next-line no-await-in-loop -- Inspect error body
+        expect(await res.json()).toEqual({
+          error: "invalid_indexable",
+          message: "indexable is only allowed for public shares",
+        });
+      }
+      expect(kvMap.has("share:non-pub-idx")).toBe(false);
+
+      // Accepts public + indexable: true
+      const createdRes = await handleAdminRequest(
+        authRequest("/shares/pub-idx/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_1", mode: "public", indexable: true }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(createdRes.status).toBe(200);
+      const created = (await createdRes.json()) as ShareAdminView;
+      expect(created.mode).toBe("public");
+      expect(created.indexable).toBe(true);
+
+      // Re-deploying public share without specifying indexable preserves existing.indexable
+      const redeployKeep = await handleAdminRequest(
+        authRequest("/shares/pub-idx/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_2" }),
+        }),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(redeployKeep.status).toBe(200);
+      expect(((await redeployKeep.json()) as ShareAdminView).indexable).toBe(true);
+
+      // Re-deploying public share with explicit indexable: false disables it
+      const redeployDisable = await handleAdminRequest(
+        authRequest("/shares/pub-idx/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_3", mode: "public", indexable: false }),
+        }),
+        env,
+        NOW_MS + 2000,
+      );
+      expect(redeployDisable.status).toBe(200);
+      expect(((await redeployDisable.json()) as ShareAdminView).indexable).toBe(false);
+
+      // Re-enable then switch to token/password -> indexable resets to false
+      await handleAdminRequest(
+        authRequest("/shares/pub-idx/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_4", mode: "public", indexable: true }),
+        }),
+        env,
+        NOW_MS + 3000,
+      );
+
+      const toToken = await handleAdminRequest(
+        authRequest("/shares/pub-idx/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_5", mode: "token" }),
+        }),
+        env,
+        NOW_MS + 4000,
+      );
+      expect(toToken.status).toBe(200);
+      expect(((await toToken.json()) as ShareAdminView).indexable).toBe(false);
+      expect(JSON.parse(kvMap.get("share:pub-idx")!).indexable).toBe(false);
+    });
+
+    it("PATCH /shares/:slug validates indexable without mutating KV, toggles on public, resets on non-public, and defaults legacy records to false", async () => {
+      const { env, kvMap } = createTestEnv();
+
+      // Seed a legacy KV record without the indexable property
+      const store = new ShareStore(env.SHARES_KV);
+      await store.put({
+        slug: "legacy-pub",
+        activeRev: "r_1",
+        mode: "public",
+        encryptedToken: "",
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        visits: 0,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      });
+
+      const legacyGet = await handleAdminRequest(authRequest("/shares/legacy-pub"), env, NOW_MS);
+      expect(legacyGet.status).toBe(200);
+      expect(((await legacyGet.json()) as ShareAdminView).indexable).toBe(false);
+
+      // Rejects non-boolean indexable without mutating KV
+      const beforeBadType = kvMap.get("share:legacy-pub");
+      const badType = await handleAdminRequest(
+        authRequest("/shares/legacy-pub", {
+          method: "PATCH",
+          body: JSON.stringify({ indexable: "yes" }),
+        }),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(badType.status).toBe(400);
+      expect(await badType.json()).toEqual({
+        error: "invalid_indexable",
+        message: "indexable must be a boolean",
+      });
+      expect(kvMap.get("share:legacy-pub")).toBe(beforeBadType);
+
+      // Rejects indexable: true alongside mode: "token" without mutating KV
+      const badCombo = await handleAdminRequest(
+        authRequest("/shares/legacy-pub", {
+          method: "PATCH",
+          body: JSON.stringify({ mode: "token", indexable: true }),
+        }),
+        env,
+        NOW_MS + 2000,
+      );
+      expect(badCombo.status).toBe(400);
+      expect(await badCombo.json()).toEqual({
+        error: "invalid_indexable",
+        message: "indexable is only allowed for public shares",
+      });
+      expect(kvMap.get("share:legacy-pub")).toBe(beforeBadType);
+
+      // Toggle indexable true -> false -> true on public share
+      const enableIdx = await handleAdminRequest(
+        authRequest("/shares/legacy-pub", {
+          method: "PATCH",
+          body: JSON.stringify({ indexable: true }),
+        }),
+        env,
+        NOW_MS + 3000,
+      );
+      expect(enableIdx.status).toBe(200);
+      expect(((await enableIdx.json()) as ShareAdminView).indexable).toBe(true);
+
+      const disableIdx = await handleAdminRequest(
+        authRequest("/shares/legacy-pub", {
+          method: "PATCH",
+          body: JSON.stringify({ indexable: false }),
+        }),
+        env,
+        NOW_MS + 4000,
+      );
+      expect(disableIdx.status).toBe(200);
+      expect(((await disableIdx.json()) as ShareAdminView).indexable).toBe(false);
+
+      // Re-enable indexable then switch to password -> indexable resets to false
+      await handleAdminRequest(
+        authRequest("/shares/legacy-pub", {
+          method: "PATCH",
+          body: JSON.stringify({ indexable: true }),
+        }),
+        env,
+        NOW_MS + 5000,
+      );
+      const switchToPassword = await handleAdminRequest(
+        authRequest("/shares/legacy-pub", {
+          method: "PATCH",
+          body: JSON.stringify({ mode: "password", token: "secret-pass" }),
+        }),
+        env,
+        NOW_MS + 6000,
+      );
+      expect(switchToPassword.status).toBe(200);
+      const pwView = (await switchToPassword.json()) as ShareAdminView;
+      expect(pwView.mode).toBe("password");
+      expect(pwView.indexable).toBe(false);
+      expect(JSON.parse(kvMap.get("share:legacy-pub")!).indexable).toBe(false);
+
+      // Rejects indexable: true on existing non-public share without mutating KV
+      const beforeNonPub = kvMap.get("share:legacy-pub");
+      const rejectNonPub = await handleAdminRequest(
+        authRequest("/shares/legacy-pub", {
+          method: "PATCH",
+          body: JSON.stringify({ indexable: true }),
+        }),
+        env,
+        NOW_MS + 7000,
+      );
+      expect(rejectNonPub.status).toBe(400);
+      expect(await rejectNonPub.json()).toEqual({
+        error: "invalid_indexable",
+        message: "indexable is only allowed for public shares",
+      });
+      expect(kvMap.get("share:legacy-pub")).toBe(beforeNonPub);
+
+      // Switching back to public + indexable: true in one PATCH succeeds
+      const backToPublicIdx = await handleAdminRequest(
+        authRequest("/shares/legacy-pub", {
+          method: "PATCH",
+          body: JSON.stringify({ mode: "public", indexable: true }),
+        }),
+        env,
+        NOW_MS + 8000,
+      );
+      expect(backToPublicIdx.status).toBe(200);
+      const backView = (await backToPublicIdx.json()) as ShareAdminView;
+      expect(backView.mode).toBe("public");
+      expect(backView.indexable).toBe(true);
+    });
+  });
 });

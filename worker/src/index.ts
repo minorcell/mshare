@@ -5,7 +5,7 @@ import type { Env, WaitUntilContext } from "./env.ts";
 import { applySecurityHeaders, evaluateGate } from "./gate.ts";
 import { renderPortalPage } from "./portal.ts";
 import { checkRateLimit, getClientIp } from "./ratelimit.ts";
-import { ShareStore } from "./share.ts";
+import { isExpired, isIndexableShare, ShareStore } from "./share.ts";
 import { resolveTurnstileConfig } from "./turnstile.ts";
 
 function normalizeHost(host?: string): string {
@@ -16,6 +16,29 @@ function notFoundResponse(): Response {
   const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
   applySecurityHeaders(headers, false);
   return new Response("Not Found", { status: 404, headers });
+}
+
+/** Build dynamic robots.txt: allow only active, non-expired, indexable public slugs on share host */
+async function renderRobotsTxt(env: Env, isAdminHost: boolean, nowMs: number): Promise<Response> {
+  const headers = new Headers({
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": "public, max-age=60",
+  });
+  if (isAdminHost) {
+    return new Response("User-agent: *\nDisallow: /\n", { status: 200, headers });
+  }
+  const store = new ShareStore(env.SHARES_KV);
+  const records = await store.list();
+  const allowed = records
+    .filter((r) => isIndexableShare(r) && r.enabled && !isExpired(r, nowMs))
+    .map((r) => r.slug)
+    .toSorted((a, b) => a.localeCompare(b));
+  const lines = ["User-agent: *"];
+  for (const slug of allowed) {
+    lines.push(`Allow: /${slug}/`);
+  }
+  lines.push("Disallow: /");
+  return new Response(`${lines.join("\n")}\n`, { status: 200, headers });
 }
 
 /**
@@ -44,15 +67,13 @@ export async function handleFetch(
     });
   }
 
-  if (pathname === "/robots.txt") {
-    return new Response("User-agent: *\nDisallow: /\n", {
-      status: 200,
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
-    });
-  }
-
   const adminHost = normalizeHost(env.ADMIN_HOST);
   const isAdminHost = adminHost !== "" && url.hostname.toLowerCase() === adminHost;
+
+  if (pathname === "/robots.txt") {
+    return renderRobotsTxt(env, isAdminHost, nowMs);
+  }
+
   const isAdminRoute = pathname === "/" || pathname.startsWith("/api/");
 
   if (adminHost !== "") {
