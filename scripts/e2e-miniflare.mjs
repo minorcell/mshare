@@ -15,7 +15,7 @@ mkdirSync(cliHome, { recursive: true });
 writeFileSync(join(fixtureDir, "index.html"), "<h1>CLI E2E Preview</h1>");
 writeFileSync(join(fixtureDir, "assets", "app.a1b2c3d4.js"), 'console.log("e2e-hashed");');
 
-function startWrangler({ name, port, vars }) {
+function startWrangler({ name, port, inspectorPort, vars }) {
   const configPath = join(tempDir, `${name}.jsonc`);
   const persistDir = join(tempDir, `state-${name}`);
   const config = {
@@ -42,6 +42,8 @@ function startWrangler({ name, port, vars }) {
       configPath,
       "--port",
       String(port),
+      "--inspector-port",
+      String(inspectorPort),
       "--persist-to",
       persistDir,
       "--local",
@@ -108,6 +110,7 @@ function rawHttpRequest(port, path, headers = {}) {
 const mainWorker = startWrangler({
   name: "mshare-e2e-local",
   port: 18799,
+  inspectorPort: 19229,
   vars: {
     ADMIN_TOKEN: "local-e2e-admin-token",
     ADMIN_SECRET: "local-e2e-admin-secret",
@@ -117,6 +120,7 @@ const mainWorker = startWrangler({
 const isolatedWorker = startWrangler({
   name: "mshare-e2e-isolated",
   port: 18800,
+  inspectorPort: 19230,
   vars: {
     ADMIN_TOKEN: "local-e2e-admin-token",
     ADMIN_SECRET: "local-e2e-admin-secret",
