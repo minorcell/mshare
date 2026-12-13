@@ -23,6 +23,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - run: pnpm test:pack
 
       - name: Run local Wrangler (Miniflare) E2E smoke test
         run: |

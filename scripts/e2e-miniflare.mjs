@@ -1,79 +1,140 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const tempDir = mkdtempSync(join(tmpdir(), "mshare-e2e-"));
-const configPath = join(tempDir, "wrangler.e2e.jsonc");
-const persistDir = join(tempDir, "state");
-const port = 18799;
-const baseUrl = `http://127.0.0.1:${port}`;
+const cliHome = join(tempDir, "home");
+const fixtureDir = join(tempDir, "site");
+const cliEntry = resolve("dist/cli/src/index.js");
 
-const wranglerConfig = {
+mkdirSync(join(fixtureDir, "assets"), { recursive: true });
+mkdirSync(cliHome, { recursive: true });
+writeFileSync(join(fixtureDir, "index.html"), "<h1>CLI E2E Preview</h1>");
+writeFileSync(join(fixtureDir, "assets", "app.a1b2c3d4.js"), 'console.log("e2e-hashed");');
+
+function startWrangler({ name, port, inspectorPort, vars }) {
+  const configPath = join(tempDir, `${name}.jsonc`);
+  const persistDir = join(tempDir, `state-${name}`);
+  const config = {
+    name,
+    main: resolve("worker/src/index.ts"),
+    compatibility_date: "2026-12-12",
+    rules: [{ type: "Text", globs: ["**/*.html"], fallthrough: true }],
+    kv_namespaces: [{ binding: "SHARES_KV", id: `${name}-kv` }],
+    r2_buckets: [{ binding: "ASSETS_R2", bucket_name: name }],
+    ratelimits: [
+      { name: "UNLOCK_RATE_LIMITER", namespace_id: "1001", simple: { limit: 2, period: 10 } },
+      { name: "API_AUTH_RATE_LIMITER", namespace_id: "1002", simple: { limit: 2, period: 10 } },
+      { name: "MISS_RATE_LIMITER", namespace_id: "1003", simple: { limit: 2, period: 10 } },
+    ],
+    vars,
+  };
+  writeFileSync(configPath, JSON.stringify(config, null, 2));
+
+  const proc = spawn(
+    "wrangler",
+    [
+      "dev",
+      "--config",
+      configPath,
+      "--port",
+      String(port),
+      "--inspector-port",
+      String(inspectorPort),
+      "--persist-to",
+      persistDir,
+      "--local",
+      "--ip",
+      "127.0.0.1",
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+
+  let logs = "";
+  proc.stdout.on("data", (chunk) => {
+    logs += chunk.toString();
+  });
+  proc.stderr.on("data", (chunk) => {
+    logs += chunk.toString();
+  });
+
+  const baseUrl = `http://127.0.0.1:${port}`;
+  async function waitForReady() {
+    for (let i = 0; i < 80; i += 1) {
+      try {
+        // eslint-disable-next-line no-await-in-loop -- Poll until local wrangler dev accepts connections
+        const res = await fetch(`${baseUrl}/healthz`);
+        if (res.status === 200) return;
+      } catch {
+        // Not listening yet
+      }
+      // eslint-disable-next-line no-await-in-loop -- Fixed poll interval
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    throw new Error(`wrangler dev (${name}) failed to become ready:\n${logs}`);
+  }
+
+  return { proc, baseUrl, port, waitForReady };
+}
+
+function runCli(args) {
+  const childEnv = { ...process.env, HOME: cliHome };
+  delete childEnv.MSHARE_URL;
+  delete childEnv.MSHARE_ADMIN_TOKEN;
+  return execFileSync(process.execPath, [cliEntry, ...args], {
+    cwd: tempDir,
+    encoding: "utf-8",
+    env: childEnv,
+  }).trim();
+}
+
+function rawHttpRequest(port, path, headers = {}) {
+  return new Promise((resolveReq, rejectReq) => {
+    const req = http.request({ host: "127.0.0.1", port, path, method: "GET", headers }, (res) => {
+      let body = "";
+      res.on("data", (chunk) => {
+        body += chunk.toString();
+      });
+      res.on("end", () => {
+        resolveReq({ status: res.statusCode ?? 0, headers: res.headers, body });
+      });
+    });
+    req.on("error", rejectReq);
+    req.end();
+  });
+}
+
+const mainWorker = startWrangler({
   name: "mshare-e2e-local",
-  main: resolve("worker/src/index.ts"),
-  compatibility_date: "2026-12-11",
-  kv_namespaces: [{ binding: "SHARES_KV", id: "e2e-local-kv" }],
-  r2_buckets: [{ binding: "ASSETS_R2", bucket_name: "mshare-e2e-local" }],
-  ratelimits: [
-    { name: "UNLOCK_RATE_LIMITER", namespace_id: "1001", simple: { limit: 2, period: 10 } },
-    { name: "API_AUTH_RATE_LIMITER", namespace_id: "1002", simple: { limit: 2, period: 10 } },
-    { name: "MISS_RATE_LIMITER", namespace_id: "1003", simple: { limit: 2, period: 10 } },
-  ],
+  port: 18799,
+  inspectorPort: 19229,
   vars: {
     ADMIN_TOKEN: "local-e2e-admin-token",
     ADMIN_SECRET: "local-e2e-admin-secret",
   },
-};
-
-writeFileSync(configPath, JSON.stringify(wranglerConfig, null, 2));
-
-const proc = spawn(
-  "wrangler",
-  [
-    "dev",
-    "--config",
-    configPath,
-    "--port",
-    String(port),
-    "--persist-to",
-    persistDir,
-    "--local",
-    "--ip",
-    "127.0.0.1",
-  ],
-  { stdio: ["ignore", "pipe", "pipe"] },
-);
-
-let logs = "";
-proc.stdout.on("data", (chunk) => {
-  logs += chunk.toString();
-});
-proc.stderr.on("data", (chunk) => {
-  logs += chunk.toString();
 });
 
-async function waitForReady() {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      // eslint-disable-next-line no-await-in-loop -- 轮询等待本地 wrangler dev 就绪
-      const res = await fetch(`${baseUrl}/healthz`);
-      if (res.status === 200) return;
-    } catch {
-      // 尚未监听，继续等待
-    }
-    // eslint-disable-next-line no-await-in-loop -- 轮询间隔
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error(`wrangler dev failed to become ready:\n${logs}`);
-}
+const isolatedWorker = startWrangler({
+  name: "mshare-e2e-isolated",
+  port: 18800,
+  inspectorPort: 19230,
+  vars: {
+    ADMIN_TOKEN: "local-e2e-admin-token",
+    ADMIN_SECRET: "local-e2e-admin-secret",
+    ADMIN_HOST: "admin.e2e.local",
+    SHARE_ORIGIN: "https://share.e2e.local",
+  },
+});
 
 async function run() {
-  await waitForReady();
+  await Promise.all([mainWorker.waitForReady(), isolatedWorker.waitForReady()]);
+  const { baseUrl } = mainWorker;
   const auth = { Authorization: "Bearer local-e2e-admin-token" };
 
-  // 1. 合法管理员上传 5 个文件（超过 apiAuth=2），验证不触发限流
+  // 1. Authorized multi-file upload (> apiAuth limit) must not be throttled
   const uploadResults = await Promise.all(
     ["index.html", "a1.js", "a2.js", "a3.js", "a4.js"].map((name) =>
       fetch(`${baseUrl}/api/shares/live/revisions/r1/files/${name}`, {
@@ -92,10 +153,10 @@ async function run() {
   });
   assert.equal(commit.status, 200);
 
-  // 2. /api 鉴权爆破 -> 401, 401, 429
+  // 2. Rate limiting: /api auth brute force -> 401, 401, 429
   const apiCodes = [];
   for (let i = 0; i < 3; i += 1) {
-    // eslint-disable-next-line no-await-in-loop -- 顺序验证有状态限流窗口
+    // eslint-disable-next-line no-await-in-loop -- Stateful rate-limit window check
     const res = await fetch(`${baseUrl}/api/shares`, {
       headers: { Authorization: "Bearer wrong", "CF-Connecting-IP": "203.0.113.50" },
     });
@@ -103,10 +164,10 @@ async function run() {
   }
   assert.deepEqual(apiCodes, [401, 401, 429]);
 
-  // 3. 404 扫目录 -> 404, 404, 429
+  // 3. Rate limiting: 404 slug scan -> 404, 404, 429
   const missCodes = [];
   for (let i = 0; i < 3; i += 1) {
-    // eslint-disable-next-line no-await-in-loop -- 顺序验证有状态限流窗口
+    // eslint-disable-next-line no-await-in-loop -- Stateful rate-limit window check
     const res = await fetch(`${baseUrl}/no-such-${i}/`, {
       headers: { "CF-Connecting-IP": "203.0.113.51" },
     });
@@ -114,12 +175,13 @@ async function run() {
   }
   assert.deepEqual(missCodes, [404, 404, 429]);
 
-  // 4. 口令解锁爆破 -> 401, 401, 429
+  // 4. Rate limiting: password unlock brute force -> 401, 401, 429 + English gate HTML
   const unlockCodes = [];
+  let firstUnlockRes;
   for (let i = 0; i < 3; i += 1) {
     const form = new FormData();
     form.set("token", "bad");
-    // eslint-disable-next-line no-await-in-loop -- 顺序验证有状态限流窗口
+    // eslint-disable-next-line no-await-in-loop -- Stateful rate-limit window check
     const res = await fetch(`${baseUrl}/live/_unlock`, {
       method: "POST",
       headers: { "CF-Connecting-IP": "203.0.113.52" },
@@ -127,32 +189,156 @@ async function run() {
       redirect: "manual",
     });
     unlockCodes.push(res.status);
+    if (i === 0) firstUnlockRes = res;
   }
   assert.deepEqual(unlockCodes, [401, 401, 429]);
+  assert.ok((await firstUnlockRes.text()).includes("<title>Unlock Share — live</title>"));
 
-  // 5. 另一 IP 正常解锁并拉取 R2 中的静态内容 -> 302 + Cookie -> 200
-  const okForm = new FormData();
-  okForm.set("token", "pass-live");
-  const okUnlock = await fetch(`${baseUrl}/live/_unlock`, {
-    method: "POST",
-    headers: { "CF-Connecting-IP": "203.0.113.53" },
-    body: okForm,
+  // 5. Real compiled CLI <-> Miniflare full lifecycle (isolated HOME)
+  runCli(["login", "--url", baseUrl, "--token", "local-e2e-admin-token"]);
+  const whoami = JSON.parse(runCli(["whoami", "--json"]));
+  assert.equal(whoami.baseUrl, baseUrl);
+
+  const deployed = JSON.parse(
+    runCli(["deploy", fixtureDir, "--slug", "cli-e2e", "--ttl", "7d", "--json"]),
+  );
+  assert.equal(deployed.slug, "cli-e2e");
+  assert.equal(deployed.mode, "token");
+  assert.ok(deployed.token.length >= 16);
+
+  const listed = JSON.parse(runCli(["list", "--json"]));
+  const items = Array.isArray(listed) ? listed : listed.items;
+  assert.ok(items.some((item) => item.slug === "cli-e2e"));
+
+  const info = JSON.parse(runCli(["info", "cli-e2e", "--json"]));
+  assert.equal(info.token, deployed.token);
+
+  // Unauthenticated root & subresource blocked
+  assert.equal((await fetch(`${baseUrl}/cli-e2e/`)).status, 401);
+  assert.equal((await fetch(`${baseUrl}/cli-e2e/assets/app.a1b2c3d4.js`)).status, 401);
+
+  // Unlock with ?token=... -> 302 + HttpOnly Cookie -> 200 for root & JS subresource
+  const unlockRes = await fetch(`${baseUrl}/cli-e2e/?token=${encodeURIComponent(deployed.token)}`, {
     redirect: "manual",
   });
-  assert.equal(okUnlock.status, 302);
-  const cookie = (okUnlock.headers.get("set-cookie") ?? "").split(";")[0];
-  const page = await fetch(`${baseUrl}/live/`, {
-    headers: { Cookie: cookie, "CF-Connecting-IP": "203.0.113.53" },
-  });
-  assert.equal(page.status, 200);
-  assert.equal(await page.text(), "<h1>Live Miniflare OK</h1>");
+  assert.equal(unlockRes.status, 302);
+  const shareCookie = (unlockRes.headers.get("set-cookie") ?? "").split(";")[0];
+  assert.ok(shareCookie.startsWith("mshare_t_cli_e2e="));
 
-  console.log("Miniflare E2E passed:", { apiCodes, missCodes, unlockCodes });
+  const rootRes = await fetch(`${baseUrl}/cli-e2e/`, { headers: { Cookie: shareCookie } });
+  assert.equal(rootRes.status, 200);
+  assert.equal(rootRes.headers.get("cache-control"), "private, no-store");
+  assert.equal(await rootRes.text(), "<h1>CLI E2E Preview</h1>");
+
+  const assetRes = await fetch(`${baseUrl}/cli-e2e/assets/app.a1b2c3d4.js`, {
+    headers: { Cookie: shareCookie },
+  });
+  assert.equal(assetRes.status, 200);
+  assert.equal(assetRes.headers.get("cache-control"), "private, no-store");
+  assert.equal(await assetRes.text(), 'console.log("e2e-hashed");');
+
+  // Rotate token -> old cookie immediately rejected (401), new token works
+  const rotated = JSON.parse(runCli(["rotate", "cli-e2e", "--json"]));
+  assert.notEqual(rotated.token, deployed.token);
+  assert.equal(
+    (await fetch(`${baseUrl}/cli-e2e/`, { headers: { Cookie: shareCookie } })).status,
+    401,
+  );
+
+  // Revoke -> 410, re-enable via update -> 200, delete -> 404
+  runCli(["revoke", "cli-e2e"]);
+  assert.equal((await fetch(`${baseUrl}/cli-e2e/`)).status, 410);
+  assert.equal((await fetch(`${baseUrl}/cli-e2e/assets/app.a1b2c3d4.js`)).status, 410);
+
+  runCli(["update", "cli-e2e", "--enable", "--ttl", "14d", "--json"]);
+  const reUnlock = await fetch(`${baseUrl}/cli-e2e/?token=${encodeURIComponent(rotated.token)}`, {
+    redirect: "manual",
+  });
+  assert.equal(reUnlock.status, 302);
+
+  runCli(["delete", "cli-e2e"]);
+  assert.equal((await fetch(`${baseUrl}/cli-e2e/`)).status, 404);
+
+  // 6. Real Admin Portal English HTML, HttpOnly Cookie auth, CSRF 403, and cleanup API
+  const portalRes = await fetch(`${baseUrl}/`);
+  assert.equal(portalRes.status, 200);
+  const portalHtml = await portalRes.text();
+  assert.ok(portalHtml.includes("<title>mshare — Admin Portal</title>"));
+  assert.ok(!portalHtml.includes("sessionStorage"));
+
+  const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: "local-e2e-admin-token" }),
+  });
+  assert.equal(loginRes.status, 200);
+  const setAdminCookie = loginRes.headers.get("set-cookie") ?? "";
+  assert.ok(setAdminCookie.includes("mshare_admin_session="));
+  assert.ok(setAdminCookie.includes("HttpOnly"));
+  assert.ok(setAdminCookie.includes("SameSite=Strict"));
+  const adminCookie = setAdminCookie.split(";")[0];
+
+  assert.equal(
+    (await fetch(`${baseUrl}/api/shares`, { headers: { Cookie: adminCookie } })).status,
+    200,
+  );
+  assert.equal(
+    (
+      await fetch(`${baseUrl}/api/cleanup`, {
+        method: "POST",
+        headers: { Cookie: adminCookie, Origin: "https://evil.example" },
+      })
+    ).status,
+    403,
+  );
+  const cleanupRes = await fetch(`${baseUrl}/api/cleanup`, {
+    method: "POST",
+    headers: { Cookie: adminCookie, Origin: baseUrl },
+  });
+  assert.equal(cleanupRes.status, 200);
+  assert.equal((await cleanupRes.json()).ok, true);
+
+  // 7. Public share tiered Cache-Control (HTML must-revalidate vs hashed immutable)
+  runCli(["deploy", fixtureDir, "--slug", "pub-e2e", "--public", "--json"]);
+  const pubHtml = await fetch(`${baseUrl}/pub-e2e/`);
+  assert.equal(pubHtml.status, 200);
+  assert.equal(pubHtml.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+  const pubAsset = await fetch(`${baseUrl}/pub-e2e/assets/app.a1b2c3d4.js`);
+  assert.equal(pubAsset.status, 200);
+  assert.equal(pubAsset.headers.get("cache-control"), "public, max-age=31536000, immutable");
+
+  // 8. ADMIN_HOST + SHARE_ORIGIN dual-origin isolation on real Wrangler runtime
+  const shareRoot = await rawHttpRequest(isolatedWorker.port, "/", { Host: "share.e2e.local" });
+  assert.equal(shareRoot.status, 404);
+  const shareApi = await rawHttpRequest(isolatedWorker.port, "/api/shares", {
+    Host: "share.e2e.local",
+    Authorization: "Bearer local-e2e-admin-token",
+  });
+  assert.equal(shareApi.status, 404);
+
+  const adminRoot = await rawHttpRequest(isolatedWorker.port, "/", { Host: "admin.e2e.local" });
+  assert.equal(adminRoot.status, 200);
+  assert.ok(adminRoot.body.includes("<title>mshare — Admin Portal</title>"));
+  const adminShare = await rawHttpRequest(isolatedWorker.port, "/demo/", {
+    Host: "admin.e2e.local",
+  });
+  assert.equal(adminShare.status, 404);
+
+  console.log("Miniflare + CLI E2E passed:", {
+    apiCodes,
+    missCodes,
+    unlockCodes,
+    cliLifecycle: "ok",
+    adminCookieCsrf: "ok",
+    publicCacheControl: "ok",
+    dualOriginIsolation: "ok",
+  });
 }
 
 try {
   await run();
 } finally {
-  proc.kill("SIGTERM");
+  mainWorker.proc.kill("SIGTERM");
+  isolatedWorker.proc.kill("SIGTERM");
   rmSync(tempDir, { recursive: true, force: true });
 }
