@@ -142,6 +142,11 @@ function isValidMode(mode: unknown): mode is ShareMode {
   return mode === "token" || mode === "password" || mode === "public";
 }
 
+function resolveShareOrigin(env: Env, fallbackOrigin: string): string {
+  const configured = (env.SHARE_ORIGIN ?? "").trim().replace(/\/+$/, "");
+  return configured || fallbackOrigin;
+}
+
 /** 处理 /api/* 全部管理请求 */
 export async function handleAdminRequest(
   request: Request,
@@ -212,6 +217,7 @@ export async function handleAdminRequest(
   }
 
   const store = new ShareStore(env.SHARES_KV);
+  const shareOrigin = resolveShareOrigin(env, url.origin);
 
   // POST /api/cleanup：手动触发过期与孤儿 R2 对象清理
   if (request.method === "POST" && path === "/cleanup") {
@@ -223,7 +229,7 @@ export async function handleAdminRequest(
   if (request.method === "GET" && path === "/shares") {
     const records = await store.list();
     const items = await Promise.all(
-      records.map((r) => toAdminView(r, store, url.origin, env.ADMIN_SECRET, nowMs)),
+      records.map((r) => toAdminView(r, store, shareOrigin, env.ADMIN_SECRET, nowMs)),
     );
     return jsonResponse({ items });
   }
@@ -311,7 +317,7 @@ export async function handleAdminRequest(
       updatedAt: nowIso,
     };
     await store.put(record);
-    return jsonResponse(await toAdminView(record, store, url.origin, env.ADMIN_SECRET, nowMs));
+    return jsonResponse(await toAdminView(record, store, shareOrigin, env.ADMIN_SECRET, nowMs));
   }
 
   // POST /api/shares/:slug/revoke
@@ -322,7 +328,7 @@ export async function handleAdminRequest(
     record.enabled = false;
     record.updatedAt = new Date(nowMs).toISOString();
     await store.put(record);
-    return jsonResponse(await toAdminView(record, store, url.origin, env.ADMIN_SECRET, nowMs));
+    return jsonResponse(await toAdminView(record, store, shareOrigin, env.ADMIN_SECRET, nowMs));
   }
 
   // GET / PATCH / DELETE /api/shares/:slug
@@ -333,7 +339,7 @@ export async function handleAdminRequest(
     if (!record) return jsonResponse({ error: "not_found", message: "分享项不存在" }, 404);
 
     if (request.method === "GET") {
-      return jsonResponse(await toAdminView(record, store, url.origin, env.ADMIN_SECRET, nowMs));
+      return jsonResponse(await toAdminView(record, store, shareOrigin, env.ADMIN_SECRET, nowMs));
     }
 
     if (request.method === "PATCH") {
@@ -371,7 +377,7 @@ export async function handleAdminRequest(
 
       record.updatedAt = new Date(nowMs).toISOString();
       await store.put(record);
-      return jsonResponse(await toAdminView(record, store, url.origin, env.ADMIN_SECRET, nowMs));
+      return jsonResponse(await toAdminView(record, store, shareOrigin, env.ADMIN_SECRET, nowMs));
     }
 
     if (request.method === "DELETE") {

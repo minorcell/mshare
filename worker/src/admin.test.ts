@@ -1136,4 +1136,208 @@ describe("admin", () => {
       });
     });
   });
+
+  describe("SHARE_ORIGIN handling", () => {
+    const ADMIN_ORIGIN = "https://admin.share.example.com";
+
+    function adminOriginAuthRequest(path: string, init: RequestInit = {}): Request {
+      const headers = new Headers(init.headers);
+      headers.set("Authorization", `Bearer ${ADMIN_TOKEN}`);
+      return new Request(`${ADMIN_ORIGIN}/api${path}`, { ...init, headers });
+    }
+
+    it("builds shareUrl from SHARE_ORIGIN (stripping whitespace and trailing slashes) across all share endpoints", async () => {
+      const { env } = createTestEnv();
+      env.SHARE_ORIGIN = "  https://share.example.com///  ";
+
+      // POST /api/shares/:slug/commit (token mode)
+      const commitRes = await handleAdminRequest(
+        adminOriginAuthRequest("/shares/demo/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_1", mode: "token", token: "tok-iso" }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(commitRes.status).toBe(200);
+      const committed = (await commitRes.json()) as ShareAdminView;
+      expect(committed.shareUrl).toBe("https://share.example.com/demo/?token=tok-iso");
+
+      // POST /api/shares/:slug/commit (public mode)
+      const pubCommitRes = await handleAdminRequest(
+        adminOriginAuthRequest("/shares/pub-demo/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_1", mode: "public" }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(pubCommitRes.status).toBe(200);
+      const pubCommitted = (await pubCommitRes.json()) as ShareAdminView;
+      expect(pubCommitted.shareUrl).toBe("https://share.example.com/pub-demo/");
+
+      // GET /api/shares
+      const listRes = await handleAdminRequest(adminOriginAuthRequest("/shares"), env, NOW_MS);
+      expect(listRes.status).toBe(200);
+      const listData = (await listRes.json()) as { items: ShareAdminView[] };
+      const bySlug = new Map(listData.items.map((item) => [item.slug, item]));
+      expect(bySlug.get("demo")?.shareUrl).toBe("https://share.example.com/demo/?token=tok-iso");
+      expect(bySlug.get("pub-demo")?.shareUrl).toBe("https://share.example.com/pub-demo/");
+
+      // GET /api/shares/:slug
+      const detailRes = await handleAdminRequest(
+        adminOriginAuthRequest("/shares/demo"),
+        env,
+        NOW_MS,
+      );
+      expect(detailRes.status).toBe(200);
+      expect(((await detailRes.json()) as ShareAdminView).shareUrl).toBe(
+        "https://share.example.com/demo/?token=tok-iso",
+      );
+
+      // PATCH /api/shares/:slug
+      const patchRes = await handleAdminRequest(
+        adminOriginAuthRequest("/shares/demo", {
+          method: "PATCH",
+          body: JSON.stringify({ token: "tok-updated" }),
+        }),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(patchRes.status).toBe(200);
+      expect(((await patchRes.json()) as ShareAdminView).shareUrl).toBe(
+        "https://share.example.com/demo/?token=tok-updated",
+      );
+
+      // POST /api/shares/:slug/revoke
+      const revokeRes = await handleAdminRequest(
+        adminOriginAuthRequest("/shares/demo/revoke", { method: "POST" }),
+        env,
+        NOW_MS + 2000,
+      );
+      expect(revokeRes.status).toBe(200);
+      const revoked = (await revokeRes.json()) as ShareAdminView;
+      expect(revoked.enabled).toBe(false);
+      expect(revoked.shareUrl).toBe("https://share.example.com/demo/?token=tok-updated");
+    });
+
+    it("falls back to request origin when SHARE_ORIGIN is omitted, empty, whitespace-only, or slash-only", async () => {
+      await Promise.all(
+        [undefined, "", "   ", "///"].map(async (shareOrigin) => {
+          const { env } = createTestEnv();
+          env.SHARE_ORIGIN = shareOrigin;
+
+          const commitRes = await handleAdminRequest(
+            adminOriginAuthRequest("/shares/fallback/commit", {
+              method: "POST",
+              body: JSON.stringify({ rev: "r_1", mode: "token", token: "tok-fb" }),
+            }),
+            env,
+            NOW_MS,
+          );
+          expect(commitRes.status).toBe(200);
+          expect(((await commitRes.json()) as ShareAdminView).shareUrl).toBe(
+            `${ADMIN_ORIGIN}/fallback/?token=tok-fb`,
+          );
+
+          const listRes = await handleAdminRequest(adminOriginAuthRequest("/shares"), env, NOW_MS);
+          const listData = (await listRes.json()) as { items: ShareAdminView[] };
+          expect(listData.items[0].shareUrl).toBe(`${ADMIN_ORIGIN}/fallback/?token=tok-fb`);
+
+          const detailRes = await handleAdminRequest(
+            adminOriginAuthRequest("/shares/fallback"),
+            env,
+            NOW_MS,
+          );
+          expect(((await detailRes.json()) as ShareAdminView).shareUrl).toBe(
+            `${ADMIN_ORIGIN}/fallback/?token=tok-fb`,
+          );
+
+          const patchRes = await handleAdminRequest(
+            adminOriginAuthRequest("/shares/fallback", {
+              method: "PATCH",
+              body: JSON.stringify({ spa: true }),
+            }),
+            env,
+            NOW_MS + 1000,
+          );
+          expect(((await patchRes.json()) as ShareAdminView).shareUrl).toBe(
+            `${ADMIN_ORIGIN}/fallback/?token=tok-fb`,
+          );
+
+          const revokeRes = await handleAdminRequest(
+            adminOriginAuthRequest("/shares/fallback/revoke", { method: "POST" }),
+            env,
+            NOW_MS + 2000,
+          );
+          expect(((await revokeRes.json()) as ShareAdminView).shareUrl).toBe(
+            `${ADMIN_ORIGIN}/fallback/?token=tok-fb`,
+          );
+        }),
+      );
+    });
+
+    it("enforces same-origin CSRF against the admin request origin, not SHARE_ORIGIN", async () => {
+      const { env } = createTestEnv();
+      env.SHARE_ORIGIN = ORIGIN;
+
+      // Cross-origin login from SHARE_ORIGIN to ADMIN_ORIGIN must be rejected with 403
+      const crossOriginLogin = await handleAdminRequest(
+        new Request(`${ADMIN_ORIGIN}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: ORIGIN,
+            "Sec-Fetch-Site": "same-site",
+          },
+          body: JSON.stringify({ token: ADMIN_TOKEN }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(crossOriginLogin.status).toBe(403);
+      expect(crossOriginLogin.headers.get("Set-Cookie")).toBeNull();
+
+      // Same-origin login on ADMIN_ORIGIN succeeds
+      const loginRes = await handleAdminRequest(
+        new Request(`${ADMIN_ORIGIN}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: ADMIN_ORIGIN,
+            "Sec-Fetch-Site": "same-origin",
+          },
+          body: JSON.stringify({ token: ADMIN_TOKEN }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(loginRes.status).toBe(200);
+      const cookie = (loginRes.headers.get("Set-Cookie") ?? "").split(";")[0];
+
+      // Seed a share and verify cookie-authenticated mutation from SHARE_ORIGIN is rejected with 403
+      await handleAdminRequest(
+        adminOriginAuthRequest("/shares/csrf-iso/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_1", mode: "public" }),
+        }),
+        env,
+        NOW_MS,
+      );
+
+      const crossOriginRevoke = await handleAdminRequest(
+        new Request(`${ADMIN_ORIGIN}/api/shares/csrf-iso/revoke`, {
+          method: "POST",
+          headers: {
+            Cookie: cookie,
+            Origin: ORIGIN,
+            "Sec-Fetch-Site": "same-site",
+          },
+        }),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(crossOriginRevoke.status).toBe(403);
+    });
+  });
 });

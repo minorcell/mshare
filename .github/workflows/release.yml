@@ -40,6 +40,7 @@ jobs:
         if: ${{ hashFiles('wrangler.jsonc') == '' }}
         env:
           MSHARE_DOMAIN: ${{ vars.MSHARE_DOMAIN }}
+          MSHARE_ADMIN_HOST: ${{ vars.MSHARE_ADMIN_HOST }}
           MSHARE_KV_ID: ${{ vars.MSHARE_KV_ID }}
           MSHARE_R2_BUCKET: ${{ vars.MSHARE_R2_BUCKET || 'mshare-assets' }}
           MSHARE_TURNSTILE_SITE_KEY: ${{ vars.MSHARE_TURNSTILE_SITE_KEY }}
@@ -48,11 +49,30 @@ jobs:
             echo "Missing required repo variables: MSHARE_DOMAIN and MSHARE_KV_ID" >&2
             exit 1
           fi
-          TURNSTILE_BLOCK=""
+          ADMIN_ROUTE_BLOCK=""
+          VARS_ITEMS=""
+          if [ -n "$MSHARE_ADMIN_HOST" ]; then
+            ADMIN_ROUTE_BLOCK=",
+              {
+                \"pattern\": \"${MSHARE_ADMIN_HOST}\",
+                \"custom_domain\": true
+              }"
+            VARS_ITEMS="\"ADMIN_HOST\": \"${MSHARE_ADMIN_HOST}\",
+              \"SHARE_ORIGIN\": \"https://${MSHARE_DOMAIN}\""
+          fi
           if [ -n "$MSHARE_TURNSTILE_SITE_KEY" ]; then
-            TURNSTILE_BLOCK=",
+            if [ -n "$VARS_ITEMS" ]; then
+              VARS_ITEMS="${VARS_ITEMS},
+              \"TURNSTILE_SITE_KEY\": \"${MSHARE_TURNSTILE_SITE_KEY}\""
+            else
+              VARS_ITEMS="\"TURNSTILE_SITE_KEY\": \"${MSHARE_TURNSTILE_SITE_KEY}\""
+            fi
+          fi
+          VARS_BLOCK=""
+          if [ -n "$VARS_ITEMS" ]; then
+            VARS_BLOCK=",
             \"vars\": {
-              \"TURNSTILE_SITE_KEY\": \"${MSHARE_TURNSTILE_SITE_KEY}\"
+              ${VARS_ITEMS}
             }"
           fi
           cat > wrangler.jsonc <<EOF
@@ -71,7 +91,7 @@ jobs:
               {
                 "pattern": "${MSHARE_DOMAIN}",
                 "custom_domain": true
-              }
+              }${ADMIN_ROUTE_BLOCK}
             ],
             "kv_namespaces": [
               {
@@ -104,7 +124,7 @@ jobs:
                 "namespace_id": "1003",
                 "simple": { "limit": 30, "period": 60 }
               }
-            ]${TURNSTILE_BLOCK}
+            ]${VARS_BLOCK}
           }
           EOF
 

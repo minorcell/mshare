@@ -8,14 +8,24 @@ import { checkRateLimit, getClientIp } from "./ratelimit.ts";
 import { ShareStore } from "./share.ts";
 import { resolveTurnstileConfig } from "./turnstile.ts";
 
+function normalizeHost(host?: string): string {
+  return (host ?? "").trim().toLowerCase();
+}
+
+function notFoundResponse(): Response {
+  const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
+  applySecurityHeaders(headers, false);
+  return new Response("Not Found", { status: 404, headers });
+}
+
 /**
- * Worker 统一请求入口：
- * - /                简易管理 Portal
- * - /api/*           管理接口（CLI 与 Portal 共用）
- * - /healthz         健康检查
- * - /robots.txt      禁止爬虫收录
- * - /<slug>          308 重定向到 /<slug>/（保留查询参数，确保相对路径资源正常解析）
- * - /<slug>/*        受控静态分享访问
+ * Worker unified request entrypoint:
+ * - /                Admin Portal (restricted to ADMIN_HOST when configured)
+ * - /api/*           Admin API for CLI & Portal (restricted to ADMIN_HOST when configured)
+ * - /healthz         Health check
+ * - /robots.txt      Disallow crawlers
+ * - /<slug>          308 redirect to /<slug>/ (blocked on ADMIN_HOST)
+ * - /<slug>/*        Controlled static share serving (blocked on ADMIN_HOST)
  */
 export async function handleFetch(
   request: Request,
@@ -25,10 +35,6 @@ export async function handleFetch(
 ): Promise<Response> {
   const url = new URL(request.url);
   const pathname = url.pathname;
-
-  if (pathname === "/") {
-    return renderPortalPage();
-  }
 
   if (pathname === "/healthz") {
     return new Response(JSON.stringify({ status: "ok" }), {
@@ -42,6 +48,23 @@ export async function handleFetch(
       status: 200,
       headers: { "Content-Type": "text/plain; charset=utf-8" },
     });
+  }
+
+  const adminHost = normalizeHost(env.ADMIN_HOST);
+  const isAdminHost = adminHost !== "" && url.hostname.toLowerCase() === adminHost;
+  const isAdminRoute = pathname === "/" || pathname.startsWith("/api/");
+
+  if (adminHost !== "") {
+    if (isAdminRoute && !isAdminHost) {
+      return notFoundResponse();
+    }
+    if (!isAdminRoute && isAdminHost) {
+      return notFoundResponse();
+    }
+  }
+
+  if (pathname === "/") {
+    return renderPortalPage();
   }
 
   if (pathname.startsWith("/api/")) {

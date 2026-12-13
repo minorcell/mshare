@@ -50,4 +50,8 @@ export interface Env {
   TURNSTILE_SITE_KEY?: string;
   /** 可选：Cloudflare Turnstile 密钥（通过 wrangler secret put 写入） */
   TURNSTILE_SECRET_KEY?: string;
+  /** Optional dedicated hostname for Admin Portal (/) and Admin API (/api/*) origin isolation */
+  ADMIN_HOST?: string;
+  /** Optional public share origin (e.g. https://share.example.com) used to build shareUrl when serving Admin API on ADMIN_HOST */
+  SHARE_ORIGIN?: string;
 }
