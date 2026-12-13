@@ -1,0 +1,71 @@
+# mshare
+
+> Open-source, self-hosted private static sharing gateway on Cloudflare Workers + R2 + KV. Turn any local HTML file, prototype, report, or frontend build into a password-protected, auto-expiring link on your own domain in seconds.
+
+mshare is designed for developers, designers, and AI coding agents who want to share static pages (prototypes, client previews, HTML reports, SPAs) without paying for seats, exposing links to search engines, or leaving forgotten files online forever. Everything runs in the user's own Cloudflare account (free tier friendly).
+
+## Common Use Cases
+
+- Share a clickable HTML prototype or `dist/` build with a client using a one-click secret link (`--mode token`, default) or separate password gate (`--mode password`).
+- Send an internal HTML report or dashboard that automatically expires after 7 days (or any custom TTL such as `24h`, `14d`, `never`) and can be revoked immediately (`410 Gone`).
+- Host an intentionally public landing page or docs site (`--mode public --indexable`) while keeping all other shares private and `noindex, nofollow` by default.
+- Let an AI coding agent (Cursor, Claude Code, Codex, Antigravity) deploy the gateway from scratch and publish/manage shares on the user's behalf.
+
+## Quickstart for AI Coding Agents
+
+Install the official `mshare` Agent Skill (covers zero-to-one Cloudflare self-deployment and daily share lifecycle management):
+
+```bash
+npx skills add minorcell/skills --skill mshare
+```
+
+Or install the CLI directly:
+
+```bash
+npm install -g @minorcell/mshare
+```
+
+### Core CLI Commands
+
+```bash
+# Save and verify admin gateway credentials
+mshare login --url https://admin.share.example.com --token <ADMIN_TOKEN>
+
+# Publish a private share (default: mode=token, ttl=7d)
+mshare deploy ./dist --slug client-demo
+
+# Publish with separate password gate (URL ?token= disabled)
+mshare deploy ./report.html --slug q4-report --mode password --ttl 48h
+
+# Publish a public, search-engine-indexable site
+mshare deploy ./site --slug mshare --public --indexable --ttl never
+
+# Inspect, update, rotate tokens, revoke, or delete
+mshare list
+mshare info client-demo --json
+mshare update client-demo --ttl 14d
+mshare rotate client-demo
+mshare revoke client-demo
+mshare delete client-demo
+mshare prune --dry-run
+```
+
+## Access Modes & Security Model
+
+- **`token` (default)**: Supports one-click `https://<domain>/<slug>/?token=<secret>` unlock (sets a slug-scoped `Path=/<slug>/` `HttpOnly; Secure; SameSite=Lax` cookie and `302` redirects to strip `?token=` from the URL) as well as password-form fallback. All sub-assets return `401 Unauthorized` without a valid cookie.
+- **`password`**: Disables `?token=` query unlock completely; visitors must submit the password form (`POST /<slug>/_unlock`, protected by Workers native rate limiting and optional Cloudflare Turnstile).
+- **`public`**: Skips authentication while still honoring `enabled` (revocation) and `expiresAt` (`410 Gone`), with tiered `Cache-Control` (HTML `max-age=0, must-revalidate`, hashed assets `immutable`, other assets `max-age=300`).
+- **Opt-in Search Indexing (`--indexable`)**: All shares — including `public` shares — send `X-Robots-Tag: noindex, nofollow` by default. Only active, non-expired `public` shares explicitly marked `--indexable` omit `X-Robots-Tag` and appear as `Allow: /<slug>/` in `/robots.txt` (and in root `/llms.txt` if they include an `llms.txt` file).
+- **Origin Isolation**: Optional dedicated `ADMIN_HOST` separates the Admin Portal (`/`) and Admin API (`/api/*`) onto a distinct origin from shared static pages (`SHARE_ORIGIN`), preventing any script inside a share from calling admin APIs.
+- **Admin Auth & Cleanup**: Admin Portal uses HMAC-SHA256 signed `HttpOnly; SameSite=Strict` session cookies with same-origin CSRF checks; visit counters use decoupled `visits:<slug>` KV keys; a daily Cron Trigger (`0 3 * * *`) plus `POST /api/cleanup` sweeps expired shares (7d grace), superseded revisions, and orphan R2 objects.
+
+## Links & Resources
+
+- [Live Landing Page](https://share.minorcell.dev/mshare/): Interactive demo and plain-language overview (hosted on mshare itself)
+- [GitHub Repository](https://github.com/minorcell/mshare): Source code, architecture, and issue tracker (MIT License)
+- [README (English)](https://raw.githubusercontent.com/minorcell/mshare/main/README.md): Full documentation and self-hosting guide
+- [README (中文)](https://raw.githubusercontent.com/minorcell/mshare/main/README.zh-CN.md): Chinese documentation
+- [Contributing & Proposal Workflow](https://raw.githubusercontent.com/minorcell/mshare/main/CONTRIBUTING.md): Proposal-first governance and testing requirements
+- [npm Package (@minorcell/mshare)](https://www.npmjs.com/package/@minorcell/mshare): CLI distribution
+- [Agent Skill Guide](https://minorcell.dev/skills/mshare.md): Markdown instructions for AI coding agents
+- [Project Notes](https://minorcell.dev/projects/mshare.md): Author's engineering context on minorcell.dev

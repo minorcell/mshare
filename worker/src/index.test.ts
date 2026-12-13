@@ -861,4 +861,192 @@ describe("worker index", () => {
       expect(expiredRes.headers.get("Referrer-Policy")).toBe("no-referrer");
     });
   });
+
+  describe("dynamic root /llms.txt", () => {
+    it("returns 404 with X-Robots-Tag: noindex, nofollow when no active indexable public share has llms.txt", async () => {
+      const env = createTestEnv();
+
+      // Empty store -> 404
+      const emptyRes = await handleFetch(new Request(`${ORIGIN}/llms.txt`), env, NOW_MS);
+      assertNotFoundWithSecurityHeaders(emptyRes, await emptyRes.text());
+
+      // Active indexable public share without llms.txt (and with prefix-only llms.txt.bak) -> 404
+      const store = new ShareStore(env.SHARES_KV);
+      await store.put({
+        slug: "docs-no-llms",
+        activeRev: "r_1",
+        mode: "public",
+        encryptedToken: "",
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        indexable: true,
+        visits: 0,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      });
+      await env.ASSETS_R2.put(buildR2Key("docs-no-llms", "r_1", "index.html"), "<h1>docs</h1>");
+      await env.ASSETS_R2.put(buildR2Key("docs-no-llms", "r_1", "llms.txt.bak"), "backup");
+
+      const res = await handleFetch(new Request(`${ORIGIN}/llms.txt`), env, NOW_MS);
+      assertNotFoundWithSecurityHeaders(res, await res.text());
+    });
+
+    it("lists only active, non-expired, indexable public shares with an exact activeRev llms.txt sorted alphabetically", async () => {
+      const env = createTestEnv();
+      const store = new ShareStore(env.SHARES_KV);
+      const base = {
+        activeRev: "r_1",
+        encryptedToken: "",
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        visits: 0,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      };
+
+      const [tokEnc, passEnc] = await Promise.all([
+        encryptToken("tok-llms", ADMIN_SECRET),
+        encryptToken("pass-llms", ADMIN_SECRET),
+      ]);
+
+      await Promise.all([
+        // Active indexable public shares WITH llms.txt (inserted out of alphabetical order)
+        store.put({ ...base, slug: "zebra-docs", mode: "public", indexable: true }),
+        env.ASSETS_R2.put(buildR2Key("zebra-docs", "r_1", "llms.txt"), "# Zebra Docs\n"),
+        store.put({
+          ...base,
+          slug: "alpha-site",
+          mode: "public",
+          indexable: true,
+          expiresAt: "2026-06-08T00:00:00.000Z",
+        }),
+        env.ASSETS_R2.put(buildR2Key("alpha-site", "r_1", "llms.txt"), "# Alpha Site\n"),
+
+        // Active indexable public share WITHOUT llms.txt
+        store.put({ ...base, slug: "no-llms", mode: "public", indexable: true }),
+        env.ASSETS_R2.put(buildR2Key("no-llms", "r_1", "index.html"), "<h1>no llms</h1>"),
+
+        // Active indexable public share with ONLY llms.txt.bak (prefix match must be excluded)
+        store.put({ ...base, slug: "prefix-only", mode: "public", indexable: true }),
+        env.ASSETS_R2.put(buildR2Key("prefix-only", "r_1", "llms.txt.bak"), "# Backup\n"),
+
+        // Active indexable public share with llms.txt ONLY in a superseded revision
+        store.put({
+          ...base,
+          slug: "stale-rev",
+          activeRev: "r_2",
+          mode: "public",
+          indexable: true,
+        }),
+        env.ASSETS_R2.put(buildR2Key("stale-rev", "r_1", "llms.txt"), "# Old Rev\n"),
+        env.ASSETS_R2.put(buildR2Key("stale-rev", "r_2", "index.html"), "<h1>new rev</h1>"),
+
+        // Active non-indexable public shares WITH llms.txt
+        store.put({ ...base, slug: "pub-hidden", mode: "public", indexable: false }),
+        env.ASSETS_R2.put(buildR2Key("pub-hidden", "r_1", "llms.txt"), "# Hidden\n"),
+        store.put({ ...base, slug: "pub-legacy", mode: "public" }),
+        env.ASSETS_R2.put(buildR2Key("pub-legacy", "r_1", "llms.txt"), "# Legacy\n"),
+
+        // Revoked indexable public share WITH llms.txt
+        store.put({
+          ...base,
+          slug: "revoked-llms",
+          mode: "public",
+          indexable: true,
+          enabled: false,
+        }),
+        env.ASSETS_R2.put(buildR2Key("revoked-llms", "r_1", "llms.txt"), "# Revoked\n"),
+
+        // Expired indexable public share WITH llms.txt
+        store.put({
+          ...base,
+          slug: "expired-llms",
+          mode: "public",
+          indexable: true,
+          expiresAt: "2026-05-31T23:59:59.000Z",
+        }),
+        env.ASSETS_R2.put(buildR2Key("expired-llms", "r_1", "llms.txt"), "# Expired\n"),
+
+        // Private token and password shares WITH llms.txt (even if tampered with indexable: true)
+        store.put({
+          ...base,
+          slug: "private-token",
+          mode: "token",
+          encryptedToken: tokEnc,
+          indexable: true,
+        }),
+        env.ASSETS_R2.put(buildR2Key("private-token", "r_1", "llms.txt"), "# Secret Token\n"),
+        store.put({
+          ...base,
+          slug: "private-pass",
+          mode: "password",
+          encryptedToken: passEnc,
+          indexable: true,
+        }),
+        env.ASSETS_R2.put(buildR2Key("private-pass", "r_1", "llms.txt"), "# Secret Pass\n"),
+      ]);
+
+      const res = await handleFetch(new Request(`${ORIGIN}/llms.txt`), env, NOW_MS);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+      expect(res.headers.get("Cache-Control")).toBe("public, max-age=60");
+      expect(res.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(res.headers.get("Strict-Transport-Security")).toBe(
+        "max-age=31536000; includeSubDomains",
+      );
+      expect(res.headers.get("X-Robots-Tag")).toBeNull();
+
+      const body = await res.text();
+      expect(body).toBe(
+        [
+          "# Public Shares",
+          "",
+          "> LLM-friendly index of public, indexable shares hosted on this mshare gateway.",
+          "",
+          "## Available llms.txt endpoints",
+          "",
+          `- [/alpha-site/](${ORIGIN}/alpha-site/llms.txt)`,
+          `- [/zebra-docs/](${ORIGIN}/zebra-docs/llms.txt)`,
+          "",
+        ].join("\n"),
+      );
+    });
+
+    it("always returns 404 with X-Robots-Tag: noindex, nofollow on ADMIN_HOST even when active indexable shares have llms.txt", async () => {
+      const env = createTestEnv();
+      env.ADMIN_HOST = "admin.share.example.com";
+      env.SHARE_ORIGIN = ORIGIN;
+      const store = new ShareStore(env.SHARES_KV);
+      await store.put({
+        slug: "public-docs",
+        activeRev: "r_1",
+        mode: "public",
+        encryptedToken: "",
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        indexable: true,
+        visits: 0,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      });
+      await env.ASSETS_R2.put(buildR2Key("public-docs", "r_1", "llms.txt"), "# Public Docs\n");
+
+      // Share host serves 200 with the listing
+      const shareRes = await handleFetch(new Request(`${ORIGIN}/llms.txt`), env, NOW_MS);
+      expect(shareRes.status).toBe(200);
+      expect(await shareRes.text()).toContain(`- [/public-docs/](${ORIGIN}/public-docs/llms.txt)`);
+
+      // ADMIN_HOST always returns 404 with X-Robots-Tag: noindex, nofollow
+      const adminRes = await handleFetch(
+        new Request("https://admin.share.example.com/llms.txt"),
+        env,
+        NOW_MS,
+      );
+      assertNotFoundWithSecurityHeaders(adminRes, await adminRes.text());
+    });
+  });
 });
