@@ -265,6 +265,11 @@ async function run() {
   assert.equal(portalRes.status, 200);
   const portalHtml = await portalRes.text();
   assert.ok(portalHtml.includes("<title>mshare — Admin Portal</title>"));
+  assert.ok(portalHtml.includes("loginForm"));
+  assert.ok(
+    portalHtml.includes("https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"),
+  );
+  assert.ok(!portalHtml.includes('<div class="brand-mark">m</div>'));
   assert.ok(!portalHtml.includes("sessionStorage"));
 
   const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
@@ -365,7 +370,22 @@ async function run() {
 
   // 8. ADMIN_HOST + SHARE_ORIGIN dual-origin isolation on real Wrangler runtime
   const shareRoot = await rawHttpRequest(isolatedWorker.port, "/", { Host: "share.e2e.local" });
-  assert.equal(shareRoot.status, 404);
+  assert.equal(shareRoot.status, 200);
+  assert.equal(shareRoot.headers["content-type"], "text/html; charset=utf-8");
+  assert.equal(shareRoot.headers["x-robots-tag"], "noindex, nofollow");
+  assert.equal(shareRoot.headers["x-frame-options"], "DENY");
+  assert.equal(shareRoot.headers["cache-control"], "private, no-store");
+  assert.ok(shareRoot.body.includes("mshare gateway"));
+  assert.ok(shareRoot.body.includes("Powered by"));
+  assert.ok(shareRoot.body.includes("https://github.com/minorcell/mshare"));
+  assert.ok(
+    shareRoot.body.includes(
+      "https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png",
+    ),
+  );
+  assert.ok(!shareRoot.body.includes("loginForm"));
+  assert.ok(!shareRoot.body.includes("/api/auth/login"));
+
   const shareApi = await rawHttpRequest(isolatedWorker.port, "/api/shares", {
     Host: "share.e2e.local",
     Authorization: "Bearer local-e2e-admin-token",
@@ -375,6 +395,13 @@ async function run() {
   const adminRoot = await rawHttpRequest(isolatedWorker.port, "/", { Host: "admin.e2e.local" });
   assert.equal(adminRoot.status, 200);
   assert.ok(adminRoot.body.includes("<title>mshare — Admin Portal</title>"));
+  assert.ok(adminRoot.body.includes("loginForm"));
+  assert.ok(
+    adminRoot.body.includes(
+      "https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png",
+    ),
+  );
+  assert.ok(!adminRoot.body.includes('<div class="brand-mark">m</div>'));
   const adminShare = await rawHttpRequest(isolatedWorker.port, "/demo/", {
     Host: "admin.e2e.local",
   });

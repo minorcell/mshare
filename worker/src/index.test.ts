@@ -96,6 +96,27 @@ function assertNotFoundWithSecurityHeaders(res: Response, body: string): void {
   expect(res.headers.get("Location")).toBeNull();
 }
 
+const OFFICIAL_LOGO_URL = "https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png";
+
+function assertGatewayPageWithSecurityHeaders(res: Response, body: string): void {
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+  expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+  expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+  expect(res.headers.get("Strict-Transport-Security")).toBe("max-age=31536000; includeSubDomains");
+  expect(res.headers.get("Set-Cookie")).toBeNull();
+  expect(res.headers.get("Location")).toBeNull();
+  expect(body).toContain("mshare gateway");
+  expect(body).toContain("Powered by");
+  expect(body).toContain("https://github.com/minorcell/mshare");
+  expect(body).toContain(OFFICIAL_LOGO_URL);
+  expect(body).not.toContain("loginForm");
+  expect(body).not.toContain("/api/auth/login");
+}
+
 describe("worker index", () => {
   it("处理 /healthz、/robots.txt 与根路径管理 Portal", async () => {
     const env = createTestEnv();
@@ -479,11 +500,10 @@ describe("worker index", () => {
       const sessionCookie = (adminLogin.headers.get("Set-Cookie") ?? "").split(";")[0];
       expect(sessionCookie).toMatch(/^mshare_admin_session=/);
 
-      // Share origin: / must return 404 with security headers and never leak portal HTML
+      // Share origin: / returns minimal gateway landing page and never leaks Admin Portal
       const shareRoot = await handleFetch(new Request(`${ORIGIN}/`), env, NOW_MS);
       const shareRootBody = await shareRoot.text();
-      assertNotFoundWithSecurityHeaders(shareRoot, shareRootBody);
-      expect(shareRootBody).not.toContain("mshare");
+      assertGatewayPageWithSecurityHeaders(shareRoot, shareRootBody);
 
       // Share origin: /api/shares with valid Bearer token must still return 404
       const shareApiBearer = await handleFetch(
@@ -553,7 +573,11 @@ describe("worker index", () => {
       // Admin origin: / serves Admin Portal
       const portalRes = await handleFetch(new Request(`${ADMIN_ORIGIN}/`), env, NOW_MS);
       expect(portalRes.status).toBe(200);
-      expect(await portalRes.text()).toContain("mshare — Admin Portal");
+      const portalBody = await portalRes.text();
+      expect(portalBody).toContain("mshare — Admin Portal");
+      expect(portalBody).toContain("loginForm");
+      expect(portalBody).toContain(OFFICIAL_LOGO_URL);
+      expect(portalBody).not.toContain('<div class="brand-mark">m</div>');
 
       // Admin origin: /api/auth/login and /api/shares work normally
       const loginRes = await handleFetch(
@@ -642,7 +666,7 @@ describe("worker index", () => {
       await Promise.all(
         lookalikeOrigins.map(async (badOrigin) => {
           const rootRes = await handleFetch(new Request(`${badOrigin}/`), env, NOW_MS);
-          assertNotFoundWithSecurityHeaders(rootRes, await rootRes.text());
+          assertGatewayPageWithSecurityHeaders(rootRes, await rootRes.text());
 
           const apiRes = await handleFetch(
             new Request(`${badOrigin}/api/shares`, {
@@ -680,7 +704,11 @@ describe("worker index", () => {
 
           const portalRes = await handleFetch(new Request(`${ORIGIN}/`), env, NOW_MS);
           expect(portalRes.status).toBe(200);
-          expect(await portalRes.text()).toContain("mshare — Admin Portal");
+          const portalBody = await portalRes.text();
+          expect(portalBody).toContain("mshare — Admin Portal");
+          expect(portalBody).toContain("loginForm");
+          expect(portalBody).toContain(OFFICIAL_LOGO_URL);
+          expect(portalBody).not.toContain('<div class="brand-mark">m</div>');
 
           const apiRes = await handleFetch(
             new Request(`${ORIGIN}/api/shares`, {

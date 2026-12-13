@@ -3,7 +3,7 @@ import { buildR2Key, serveAsset } from "./assets.ts";
 import { sweepStaleAssets } from "./cleanup.ts";
 import type { Env, WaitUntilContext } from "./env.ts";
 import { applySecurityHeaders, evaluateGate } from "./gate.ts";
-import { renderPortalPage } from "./portal.ts";
+import { renderGatewayPage, renderPortalPage } from "./portal.ts";
 import { checkRateLimit, getClientIp } from "./ratelimit.ts";
 import { isExpired, isIndexableShare, ShareStore } from "./share.ts";
 import { resolveTurnstileConfig } from "./turnstile.ts";
@@ -128,6 +128,9 @@ export async function handleFetch(
 
   if (adminHost !== "") {
     if (isAdminRoute && !isAdminHost) {
+      if (pathname === "/") {
+        return renderGatewayPage();
+      }
       return notFoundResponse();
     }
     if (!isAdminRoute && isAdminHost) {
