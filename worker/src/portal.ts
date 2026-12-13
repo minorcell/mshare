@@ -50,14 +50,13 @@ export function renderPortalPage(): Response {
   </header>
   <main id="app"></main>
   <script>
-    const KEY = "mshare_admin_token";
-    const getToken = () => sessionStorage.getItem(KEY) || "";
     async function api(path, init = {}) {
       const res = await fetch("/api" + path, {
+        credentials: "same-origin",
         ...init,
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + getToken(), ...(init.headers || {}) },
+        headers: { "Content-Type": "application/json", ...(init.headers || {}) },
       });
-      if (res.status === 401) { logout(); throw new Error("unauthorized"); }
+      if (res.status === 401) { renderLogin(); throw new Error("unauthorized"); }
       return res.json();
     }
     function renderLogin(err = "") {
@@ -73,10 +72,20 @@ export function renderPortalPage(): Response {
     }
     async function doLogin(e) {
       e.preventDefault();
-      sessionStorage.setItem(KEY, document.getElementById("tok").value.trim());
+      const token = document.getElementById("tok").value.trim();
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      if (!res.ok) { renderLogin("口令无效，请重试。"); return; }
       try { await loadShares(); } catch { renderLogin("口令无效，请重试。"); }
     }
-    function logout() { sessionStorage.removeItem(KEY); renderLogin(); }
+    async function logout() {
+      await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
+      renderLogin();
+    }
     async function copyLink(url, btn) {
       await navigator.clipboard.writeText(url);
       const old = btn.textContent; btn.textContent = "已复制";
@@ -117,7 +126,7 @@ export function renderPortalPage(): Response {
         <thead><tr><th>Slug</th><th>状态</th><th>模式</th><th>过期时间</th><th>访问</th><th>操作</th></tr></thead>
         <tbody>\${rows}</tbody></table></div>\`;
     }
-    if (getToken()) loadShares().catch(() => renderLogin()); else renderLogin();
+    loadShares().catch(() => renderLogin());
   </script>
 </body>
 </html>`;

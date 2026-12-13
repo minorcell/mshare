@@ -165,7 +165,10 @@ npx skills add minorcell/skills --skill mshare
 ## 安全机制
 
 - **默认全拦截**：未校验通过、已下线或已过期的分享项，包括 `.js` / `.json` / `.css` 在内的全部子资源一律返回 `401` / `410`。
-- **按 `slug` 隔离 Cookie**：口令校验通过后写入 `Path=/<slug>/; HttpOnly; Secure; SameSite=Lax` Cookie，避免跨项目越权。
+- **按 `slug` 限定 Cookie 路径**：口令校验通过后写入 `Path=/<slug>/; HttpOnly; Secure; SameSite=Lax` Cookie。
+- **Admin Portal 使用 `HttpOnly` 会话 Cookie**：管理后台登录通过后端签发绑定 `ADMIN_TOKEN` 的 `HttpOnly; Secure; SameSite=Strict` Cookie（限定 `Path=/api`，并对写操作做同源校验），不在 `sessionStorage` / `localStorage` 中保存管理员口令。
+- **单域名同源信任边界**：默认单域名路径路由模式（`https://<your-domain>/<slug>/`）下所有分享共享同一个浏览器 Origin。`mshare` 适用于托管个人或团队**受信任**的构建产物、原型与报告，不建议在同一域名下托管不可信第三方 HTML/JS。
+- **KV 最终一致性说明**：分享元数据存于 Cloudflare KV（访问计数已拆至独立 key，读路径不覆写主记录），`revoke` / `PATCH` 变更在 KV 全球同步窗口（约 60 秒）内生效。
 - **对称加密存储口令**：分享口令使用 AES-GCM（基于 `ADMIN_SECRET` 派生密钥）加密存 KV，既保护静态数据又支持 Portal 一键复制；口令比对全程常量时间。
 - **防索引与防缓存**：受保护响应统一附加 `X-Robots-Tag: noindex, nofollow`、`Cache-Control: private, no-store`、`Referrer-Policy: no-referrer`，全站 `/robots.txt` 禁止收录。
 - **防误公开**：默认强制 `token` 模式与 `7d` 过期；`--public` 与 `--ttl never` 必须显式传入。

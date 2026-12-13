@@ -65,3 +65,48 @@ export async function decryptToken(payload: string, secret: string): Promise<str
   const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
   return textDecoder.decode(decrypted);
 }
+
+async function computeAdminSessionMac(
+  expiresAtMs: number,
+  adminToken: string,
+  adminSecret: string,
+): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    textEncoder.encode(adminSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const payload = `mshare-admin-session:${expiresAtMs}:${adminToken}`;
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, textEncoder.encode(payload)));
+  return Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** 签发带过期时间的无状态 Admin 会话 Cookie 值（与 ADMIN_TOKEN 绑定） */
+export async function signAdminSession(
+  adminToken: string,
+  adminSecret: string,
+  expiresAtMs: number,
+): Promise<string> {
+  const mac = await computeAdminSessionMac(expiresAtMs, adminToken, adminSecret);
+  return `${expiresAtMs}.${mac}`;
+}
+
+/** 校验 Admin 会话 Cookie：检查格式、过期时间与常量时间 HMAC 签名 */
+export async function verifyAdminSession(
+  value: string,
+  adminToken: string,
+  adminSecret: string,
+  nowMs = Date.now(),
+): Promise<boolean> {
+  const dot = value.indexOf(".");
+  if (dot <= 0) return false;
+  const expRaw = value.slice(0, dot);
+  const mac = value.slice(dot + 1);
+  if (!/^\d+$/.test(expRaw) || !mac) return false;
+  const expiresAtMs = Number(expRaw);
+  if (!Number.isSafeInteger(expiresAtMs) || expiresAtMs <= nowMs) return false;
+  const expected = await computeAdminSessionMac(expiresAtMs, adminToken, adminSecret);
+  return timingSafeEqual(mac, expected);
+}

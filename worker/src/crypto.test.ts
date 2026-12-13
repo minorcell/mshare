@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { decryptToken, encryptToken, randomHex, timingSafeEqual } from "./crypto.ts";
+import {
+  decryptToken,
+  encryptToken,
+  randomHex,
+  signAdminSession,
+  timingSafeEqual,
+  verifyAdminSession,
+} from "./crypto.ts";
 
 describe("crypto", () => {
   describe("randomHex", () => {
@@ -54,6 +61,77 @@ describe("crypto", () => {
     it("密钥不匹配时解密失败", async () => {
       const cipher = await encryptToken("my-token", "secret-a");
       await expect(decryptToken(cipher, "secret-b")).rejects.toThrow();
+    });
+  });
+
+  describe("signAdminSession / verifyAdminSession", () => {
+    const adminToken = "admin-token-v1";
+    const adminSecret = "admin-secret-v1";
+    const expiresAtMs = 1_800_000_000_000;
+
+    it("在 expiresAtMs 之前校验通过，到达及超过 expiresAtMs 时拒绝", async () => {
+      const session = await signAdminSession(adminToken, adminSecret, expiresAtMs);
+      expect(session).toMatch(/^\d+\.[0-9a-f]{64}$/);
+
+      expect(await verifyAdminSession(session, adminToken, adminSecret, expiresAtMs - 1)).toBe(
+        true,
+      );
+      expect(await verifyAdminSession(session, adminToken, adminSecret, expiresAtMs)).toBe(false);
+      expect(await verifyAdminSession(session, adminToken, adminSecret, expiresAtMs + 1)).toBe(
+        false,
+      );
+
+      // 覆盖默认 nowMs = Date.now() 参数路径
+      const futureSession = await signAdminSession(adminToken, adminSecret, Date.now() + 60_000);
+      expect(await verifyAdminSession(futureSession, adminToken, adminSecret)).toBe(true);
+    });
+
+    it("篡改签名、篡改过期时间或格式非法时一律返回 false", async () => {
+      const session = await signAdminSession(adminToken, adminSecret, expiresAtMs);
+      const [, mac] = session.split(".");
+      const tamperedMac = mac.slice(0, -1) + (mac.endsWith("0") ? "1" : "0");
+
+      // 篡改 MAC 与大小写/截断 MAC
+      expect(
+        await verifyAdminSession(`${expiresAtMs}.${tamperedMac}`, adminToken, adminSecret, 0),
+      ).toBe(false);
+      expect(
+        await verifyAdminSession(`${expiresAtMs}.${mac.slice(0, 63)}`, adminToken, adminSecret, 0),
+      ).toBe(false);
+      expect(
+        await verifyAdminSession(`${expiresAtMs}.${mac.toUpperCase()}`, adminToken, adminSecret, 0),
+      ).toBe(false);
+
+      // 篡改时间戳（保持原 MAC）
+      expect(
+        await verifyAdminSession(`${expiresAtMs + 1}.${mac}`, adminToken, adminSecret, 0),
+      ).toBe(false);
+
+      // 缺少点号、前导点号、空字符串、空 MAC
+      expect(await verifyAdminSession(`${expiresAtMs}${mac}`, adminToken, adminSecret, 0)).toBe(
+        false,
+      );
+      expect(await verifyAdminSession(`.${mac}`, adminToken, adminSecret, 0)).toBe(false);
+      expect(await verifyAdminSession("", adminToken, adminSecret, 0)).toBe(false);
+      expect(await verifyAdminSession(`${expiresAtMs}.`, adminToken, adminSecret, 0)).toBe(false);
+
+      // 非数字时间戳、负数、科学计数法、含空格、非安全整数
+      expect(await verifyAdminSession(`abc.${mac}`, adminToken, adminSecret, 0)).toBe(false);
+      expect(await verifyAdminSession(`-123.${mac}`, adminToken, adminSecret, 0)).toBe(false);
+      expect(await verifyAdminSession(`1e15.${mac}`, adminToken, adminSecret, 0)).toBe(false);
+      expect(await verifyAdminSession(` ${expiresAtMs}.${mac}`, adminToken, adminSecret, 0)).toBe(
+        false,
+      );
+      expect(
+        await verifyAdminSession(`999999999999999999999.${mac}`, adminToken, adminSecret, 0),
+      ).toBe(false);
+    });
+
+    it("轮换 ADMIN_TOKEN 或 ADMIN_SECRET 后旧会话立即失效", async () => {
+      const session = await signAdminSession(adminToken, adminSecret, expiresAtMs);
+
+      expect(await verifyAdminSession(session, "admin-token-v2", adminSecret, 0)).toBe(false);
+      expect(await verifyAdminSession(session, adminToken, "admin-secret-v2", 0)).toBe(false);
     });
   });
 });

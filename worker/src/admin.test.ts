@@ -74,6 +74,31 @@ function authRequest(path: string, init: RequestInit = {}): Request {
   return new Request(`${ORIGIN}/api${path}`, { ...init, headers });
 }
 
+function cookieRequest(path: string, cookieHeader: string, init: RequestInit = {}): Request {
+  const headers = new Headers(init.headers);
+  headers.set("Cookie", cookieHeader);
+  return new Request(`${ORIGIN}/api${path}`, { ...init, headers });
+}
+
+async function loginAndGetCookie(env: Env, nowMs = NOW_MS): Promise<string> {
+  const res = await handleAdminRequest(
+    new Request(`${ORIGIN}/api/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: ORIGIN,
+        "Sec-Fetch-Site": "same-origin",
+      },
+      body: JSON.stringify({ token: ADMIN_TOKEN }),
+    }),
+    env,
+    nowMs,
+  );
+  expect(res.status).toBe(200);
+  const setCookie = res.headers.get("Set-Cookie") ?? "";
+  return setCookie.split(";")[0];
+}
+
 describe("admin", () => {
   describe("鉴权校验", () => {
     it("缺少 Authorization、非 Bearer 前缀或口令不匹配时返回 401", async () => {
@@ -141,6 +166,376 @@ describe("admin", () => {
         error: "rate_limited",
         message: "请求过于频繁，请稍后再试",
       });
+    });
+  });
+
+  describe("Admin 会话登录与登出 /auth/login & /auth/logout", () => {
+    it("有效口令登录返回 200 并设置完整安全属性的 HttpOnly Cookie", async () => {
+      const { env } = createTestEnv();
+      let rateLimitCalls = 0;
+      env.API_AUTH_RATE_LIMITER = {
+        async limit() {
+          rateLimitCalls += 1;
+          return { success: true };
+        },
+      };
+
+      const res = await handleAdminRequest(
+        new Request(`${ORIGIN}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: ORIGIN,
+            "Sec-Fetch-Site": "same-origin",
+          },
+          body: JSON.stringify({ token: `  ${ADMIN_TOKEN}  ` }),
+        }),
+        env,
+        NOW_MS,
+      );
+
+      expect(res.status).toBe(200);
+      expect(rateLimitCalls).toBe(0);
+      expect(await res.json()).toEqual({
+        ok: true,
+        expiresAt: new Date(NOW_MS + 12 * 3600 * 1000).toISOString(),
+      });
+
+      const setCookie = res.headers.get("Set-Cookie") ?? "";
+      expect(setCookie).toMatch(/^mshare_admin_session=\d+\.[0-9a-f]{64};/);
+      expect(setCookie).toContain("Path=/api");
+      expect(setCookie).toContain("HttpOnly");
+      expect(setCookie).toContain("Secure");
+      expect(setCookie).toContain("SameSite=Strict");
+      expect(setCookie).toContain("Max-Age=43200");
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+    });
+
+    it("无效口令返回 401 且受 API_AUTH_RATE_LIMITER 限流返回 429 + Retry-After", async () => {
+      const { env } = createTestEnv();
+      let calls = 0;
+      env.API_AUTH_RATE_LIMITER = {
+        async limit() {
+          calls += 1;
+          return { success: calls <= 1 };
+        },
+      };
+
+      const r1 = await handleAdminRequest(
+        new Request(`${ORIGIN}/api/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.9" },
+          body: JSON.stringify({ token: "wrong-token" }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(r1.status).toBe(401);
+      expect(r1.headers.get("Set-Cookie")).toBeNull();
+
+      const r2 = await handleAdminRequest(
+        new Request(`${ORIGIN}/api/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.9" },
+          body: JSON.stringify({ token: "wrong-token" }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(r2.status).toBe(429);
+      expect(r2.headers.get("Retry-After")).toBe("60");
+      expect(r2.headers.get("Set-Cookie")).toBeNull();
+    });
+
+    it("登录请求体为非法 JSON 时返回 400，非字符串或缺失 token 返回 401", async () => {
+      const { env } = createTestEnv();
+
+      const badJson = await handleAdminRequest(
+        new Request(`${ORIGIN}/api/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{not-valid-json",
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(badJson.status).toBe(400);
+      expect(await badJson.json()).toEqual({
+        error: "invalid_input",
+        message: "请求体格式无效",
+      });
+
+      await Promise.all(
+        [{ token: 12345 }, {}, null, { token: "" }, { token: "   " }].map(async (payload) => {
+          const res = await handleAdminRequest(
+            new Request(`${ORIGIN}/api/auth/login`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            }),
+            env,
+            NOW_MS,
+          );
+          expect(res.status).toBe(401);
+          expect(res.headers.get("Set-Cookie")).toBeNull();
+        }),
+      );
+    });
+
+    it("/auth/login 与 /auth/logout 拒绝跨站 Origin 或 Sec-Fetch-Site 并返回 403", async () => {
+      const { env } = createTestEnv();
+      const forbiddenHeaderCases: Array<Record<string, string>> = [
+        { Origin: "https://evil.example" },
+        { Origin: "null" },
+        { "Sec-Fetch-Site": "cross-site" },
+        { "Sec-Fetch-Site": "same-site" },
+        { Origin: ORIGIN, "Sec-Fetch-Site": "cross-site" },
+      ];
+
+      await Promise.all(
+        forbiddenHeaderCases.map(async (headers) => {
+          const [loginRes, logoutRes] = await Promise.all([
+            handleAdminRequest(
+              new Request(`${ORIGIN}/api/auth/login`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", ...headers },
+                body: JSON.stringify({ token: ADMIN_TOKEN }),
+              }),
+              env,
+              NOW_MS,
+            ),
+            handleAdminRequest(
+              new Request(`${ORIGIN}/api/auth/logout`, {
+                method: "POST",
+                headers,
+              }),
+              env,
+              NOW_MS,
+            ),
+          ]);
+          expect(loginRes.status).toBe(403);
+          expect(loginRes.headers.get("Set-Cookie")).toBeNull();
+          expect(logoutRes.status).toBe(403);
+          expect(logoutRes.headers.get("Set-Cookie")).toBeNull();
+        }),
+      );
+    });
+
+    it("/auth/logout 返回 200 并以相同安全标志清除 Cookie（Max-Age=0）", async () => {
+      const { env } = createTestEnv();
+
+      const res = await handleAdminRequest(
+        new Request(`${ORIGIN}/api/auth/logout`, {
+          method: "POST",
+          headers: { Origin: ORIGIN, "Sec-Fetch-Site": "none" },
+        }),
+        env,
+        NOW_MS,
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+      expect(res.headers.get("Set-Cookie")).toBe(
+        "mshare_admin_session=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0",
+      );
+    });
+  });
+
+  describe("Cookie 鉴权与跨站写操作防护", () => {
+    it("有效会话 Cookie 可鉴权 GET/PATCH/POST revoke/DELETE 全链路", async () => {
+      const { env } = createTestEnv();
+      const cookie = await loginAndGetCookie(env, NOW_MS);
+
+      // 使用 Bearer 预置分享项
+      const commitRes = await handleAdminRequest(
+        authRequest("/shares/portal-demo/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_1", mode: "token", token: "tok-1" }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(commitRes.status).toBe(200);
+
+      // GET /api/shares
+      const listRes = await handleAdminRequest(
+        cookieRequest("/shares", cookie, { headers: { "Sec-Fetch-Site": "same-origin" } }),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(listRes.status).toBe(200);
+      expect(((await listRes.json()) as { items: ShareAdminView[] }).items).toHaveLength(1);
+
+      // PATCH /api/shares/:slug（同源放行）
+      const patchRes = await handleAdminRequest(
+        cookieRequest("/shares/portal-demo", cookie, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: ORIGIN,
+            "Sec-Fetch-Site": "same-origin",
+          },
+          body: JSON.stringify({ spa: true }),
+        }),
+        env,
+        NOW_MS + 2000,
+      );
+      expect(patchRes.status).toBe(200);
+      expect(((await patchRes.json()) as ShareAdminView).spa).toBe(true);
+
+      // POST /api/shares/:slug/revoke（Sec-Fetch-Site: none 放行）
+      const revokeRes = await handleAdminRequest(
+        cookieRequest("/shares/portal-demo/revoke", cookie, {
+          method: "POST",
+          headers: { "Sec-Fetch-Site": "none" },
+        }),
+        env,
+        NOW_MS + 3000,
+      );
+      expect(revokeRes.status).toBe(200);
+      expect(((await revokeRes.json()) as ShareAdminView).enabled).toBe(false);
+
+      // DELETE /api/shares/:slug
+      const delRes = await handleAdminRequest(
+        cookieRequest("/shares/portal-demo", cookie, {
+          method: "DELETE",
+          headers: { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin" },
+        }),
+        env,
+        NOW_MS + 4000,
+      );
+      expect(delRes.status).toBe(200);
+      expect(await delRes.json()).toEqual({ ok: true, slug: "portal-demo", deletedFiles: 0 });
+    });
+
+    it("多 Cookie 与畸形片段可正确解析，过期、伪造或密钥轮换后的 Cookie 返回 401", async () => {
+      const { env } = createTestEnv();
+      const cookie = await loginAndGetCookie(env, NOW_MS);
+
+      // 多 Cookie 且包含无 '=' 的畸形片段与其他键值
+      const multiCookie = `foo=bar; malformed_without_eq; other=a=b; ${cookie}; trailing=1`;
+      const okRes = await handleAdminRequest(
+        cookieRequest("/shares", multiCookie),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(okRes.status).toBe(200);
+
+      // 仅含无关或畸形 Cookie
+      const missingRes = await handleAdminRequest(
+        cookieRequest("/shares", "malformed; foo=bar"),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(missingRes.status).toBe(401);
+
+      // 伪造 Cookie
+      const forgedRes = await handleAdminRequest(
+        cookieRequest("/shares", `mshare_admin_session=${NOW_MS + 60_000}.${"a".repeat(64)}`),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(forgedRes.status).toBe(401);
+
+      // 恰好过期（12h 后）
+      const expiredRes = await handleAdminRequest(
+        cookieRequest("/shares", cookie),
+        env,
+        NOW_MS + 12 * 3600 * 1000,
+      );
+      expect(expiredRes.status).toBe(401);
+
+      // 轮换 ADMIN_TOKEN 或 ADMIN_SECRET 后旧会话失效
+      const rotatedTokenRes = await handleAdminRequest(
+        cookieRequest("/shares", cookie),
+        { ...env, ADMIN_TOKEN: "rotated-admin-token" },
+        NOW_MS + 1000,
+      );
+      expect(rotatedTokenRes.status).toBe(401);
+
+      const rotatedSecretRes = await handleAdminRequest(
+        cookieRequest("/shares", cookie),
+        { ...env, ADMIN_SECRET: "rotated-admin-secret" },
+        NOW_MS + 1000,
+      );
+      expect(rotatedSecretRes.status).toBe(401);
+    });
+
+    it("Cookie 鉴权的写操作拒绝跨站 Origin 或 Sec-Fetch-Site，GET/HEAD 与 Bearer CLI 不受影响", async () => {
+      const { env } = createTestEnv();
+      const cookie = await loginAndGetCookie(env, NOW_MS);
+
+      await handleAdminRequest(
+        authRequest("/shares/csrf-demo/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_1", mode: "public" }),
+        }),
+        env,
+        NOW_MS,
+      );
+
+      // POST / PATCH / DELETE 携带错误 Origin 或 cross-site 均返回 403
+      const csrfRequests = [
+        cookieRequest("/shares/csrf-demo/revoke", cookie, {
+          method: "POST",
+          headers: { Origin: "https://evil.example" },
+        }),
+        cookieRequest("/shares/csrf-demo", cookie, {
+          method: "PATCH",
+          headers: { "Sec-Fetch-Site": "cross-site" },
+          body: JSON.stringify({ enabled: false }),
+        }),
+        cookieRequest("/shares/csrf-demo", cookie, {
+          method: "DELETE",
+          headers: { Origin: ORIGIN, "Sec-Fetch-Site": "cross-site" },
+        }),
+        cookieRequest("/shares/csrf-demo", cookie, {
+          method: "DELETE",
+          headers: { "Sec-Fetch-Site": "same-site" },
+        }),
+      ];
+
+      await Promise.all(
+        csrfRequests.map(async (req) => {
+          const res = await handleAdminRequest(req, env, NOW_MS + 1000);
+          expect(res.status).toBe(403);
+          expect(await res.json()).toEqual({ error: "forbidden", message: "拒绝跨站请求" });
+        }),
+      );
+
+      // HEAD 与 GET 不触发写操作跨站拦截（HEAD 走路由返回 404 而非 403）
+      const headRes = await handleAdminRequest(
+        cookieRequest("/shares", cookie, {
+          method: "HEAD",
+          headers: { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
+        }),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(headRes.status).toBe(404);
+
+      const getRes = await handleAdminRequest(
+        cookieRequest("/shares", cookie, {
+          method: "GET",
+          headers: { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
+        }),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(getRes.status).toBe(200);
+
+      // 回归：Bearer CLI 请求即使带有任意 Origin/Sec-Fetch-Site 仍正常工作
+      const bearerPatch = await handleAdminRequest(
+        authRequest("/shares/csrf-demo", {
+          method: "PATCH",
+          headers: { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
+          body: JSON.stringify({ spa: true }),
+        }),
+        env,
+        NOW_MS + 2000,
+      );
+      expect(bearerPatch.status).toBe(200);
+      expect(((await bearerPatch.json()) as ShareAdminView).spa).toBe(true);
     });
   });
 
