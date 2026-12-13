@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildR2Key, deleteR2Prefix, guessContentType, serveAsset } from "./assets.ts";
+import {
+  buildPublicCacheControl,
+  buildR2Key,
+  deleteR2Prefix,
+  guessContentType,
+  serveAsset,
+} from "./assets.ts";
 import type { R2BucketLike, R2ObjectLike } from "./env.ts";
 import type { ShareRecord } from "./share.ts";
 
@@ -73,6 +79,52 @@ describe("assets", () => {
     });
   });
 
+  describe("buildPublicCacheControl", () => {
+    it("HTML 响应始终返回 public, max-age=0, must-revalidate（即使文件名包含哈希）", () => {
+      expect(buildPublicCacheControl("index.html", "text/html; charset=utf-8")).toBe(
+        "public, max-age=0, must-revalidate",
+      );
+      expect(buildPublicCacheControl("docs/index.html", "text/html")).toBe(
+        "public, max-age=0, must-revalidate",
+      );
+      expect(buildPublicCacheControl("page.a1b2c3d4.html", "text/html; charset=utf-8")).toBe(
+        "public, max-age=0, must-revalidate",
+      );
+    });
+
+    it("带 8+ 位十六进制内容哈希的静态资源返回 1 年不可变缓存", () => {
+      expect(
+        buildPublicCacheControl("assets/app.a1b2c3d4.js", "application/javascript; charset=utf-8"),
+      ).toBe("public, max-age=31536000, immutable");
+      expect(
+        buildPublicCacheControl("styles-0123456789abcdef.css", "text/css; charset=utf-8"),
+      ).toBe("public, max-age=31536000, immutable");
+      expect(buildPublicCacheControl("chunk.ABCDEF12.mjs", "application/javascript")).toBe(
+        "public, max-age=31536000, immutable",
+      );
+      expect(buildPublicCacheControl("fonts/inter-deadbeef.woff2", "font/woff2")).toBe(
+        "public, max-age=31536000, immutable",
+      );
+    });
+
+    it("非哈希静态资源返回 5 分钟短缓存", () => {
+      expect(buildPublicCacheControl("app.js", "application/javascript; charset=utf-8")).toBe(
+        "public, max-age=300",
+      );
+      expect(buildPublicCacheControl("logo.png", "image/png")).toBe("public, max-age=300");
+      expect(buildPublicCacheControl("v1.2.js", "application/javascript; charset=utf-8")).toBe(
+        "public, max-age=300",
+      );
+      // 少于 8 位十六进制或非十六进制字符不应误判为不可变哈希资源
+      expect(buildPublicCacheControl("app.1234567.js", "application/javascript")).toBe(
+        "public, max-age=300",
+      );
+      expect(buildPublicCacheControl("app.zzzzzzzz.js", "application/javascript")).toBe(
+        "public, max-age=300",
+      );
+    });
+  });
+
   describe("serveAsset", () => {
     it("解析空路径与目录尾斜杠到 index.html，优先使用对象自带 Content-Type", async () => {
       const { bucket } = createMemoryR2();
@@ -94,7 +146,7 @@ describe("assets", () => {
       expect(await docsRes.text()).toBe("<h1>docs</h1>");
     });
 
-    it("SPA 模式下未命中静态文件时回退 index.html，公开模式不附加私有缓存头", async () => {
+    it("SPA 模式下未命中静态文件时回退 index.html，公开模式按 HTML 返回 must-revalidate", async () => {
       const { bucket } = createMemoryR2();
       await bucket.put(buildR2Key("demo", "r_1", "index.html"), "<div id=app></div>");
 
@@ -102,8 +154,81 @@ describe("assets", () => {
       const res = await serveAsset(bucket, spaRecord, "settings/profile");
       expect(res.status).toBe(200);
       expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
-      expect(res.headers.get("Cache-Control")).toBeNull();
+      expect(res.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
       expect(await res.text()).toBe("<div id=app></div>");
+    });
+
+    it("public 模式按资源类型下发分层 Cache-Control（HTML / 哈希资源 / 非哈希资源）", async () => {
+      const { bucket } = createMemoryR2();
+      await bucket.put(buildR2Key("demo", "r_1", "index.html"), "<h1>pub</h1>");
+      await bucket.put(buildR2Key("demo", "r_1", "assets/app.a1b2c3d4.js"), "console.log(1)");
+      await bucket.put(buildR2Key("demo", "r_1", "styles-0123456789abcdef.css"), "body{}");
+      await bucket.put(buildR2Key("demo", "r_1", "app.js"), "console.log(2)");
+      await bucket.put(buildR2Key("demo", "r_1", "logo.png"), "png");
+      await bucket.put(buildR2Key("demo", "r_1", "v1.2.js"), "console.log(3)");
+
+      const pubRecord = makeRecord({ mode: "public", spa: true });
+
+      const rootRes = await serveAsset(bucket, pubRecord, "");
+      expect(rootRes.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
+
+      const indexRes = await serveAsset(bucket, pubRecord, "index.html");
+      expect(indexRes.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
+
+      const spaFallbackRes = await serveAsset(bucket, pubRecord, "nested/route");
+      expect(spaFallbackRes.headers.get("Cache-Control")).toBe(
+        "public, max-age=0, must-revalidate",
+      );
+
+      const hashedJs = await serveAsset(bucket, pubRecord, "assets/app.a1b2c3d4.js");
+      expect(hashedJs.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+
+      const hashedCss = await serveAsset(bucket, pubRecord, "styles-0123456789abcdef.css");
+      expect(hashedCss.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+
+      const plainJs = await serveAsset(bucket, pubRecord, "app.js");
+      expect(plainJs.headers.get("Cache-Control")).toBe("public, max-age=300");
+
+      const logoPng = await serveAsset(bucket, pubRecord, "logo.png");
+      expect(logoPng.headers.get("Cache-Control")).toBe("public, max-age=300");
+
+      const versionedJs = await serveAsset(bucket, pubRecord, "v1.2.js");
+      expect(versionedJs.headers.get("Cache-Control")).toBe("public, max-age=300");
+
+      // public 模式的 404 不附加长缓存头
+      const notFound = await serveAsset(
+        bucket,
+        makeRecord({ mode: "public", spa: false }),
+        "missing.a1b2c3d4.js",
+      );
+      expect(notFound.status).toBe(404);
+      expect(notFound.headers.get("Cache-Control")).toBeNull();
+    });
+
+    it("受保护模式（token / password）下 HTML 与内容哈希资源均严格返回 Cache-Control: private, no-store", async () => {
+      const { bucket } = createMemoryR2();
+      await bucket.put(buildR2Key("demo", "r_1", "index.html"), "<h1>secret</h1>");
+      await bucket.put(buildR2Key("demo", "r_1", "assets/app.a1b2c3d4.js"), "secret()");
+      await bucket.put(buildR2Key("demo", "r_1", "styles-0123456789abcdef.css"), ".s{}");
+
+      for (const mode of ["token", "password"] as const) {
+        const record = makeRecord({ mode, spa: true });
+
+        for (const subPath of [
+          "",
+          "index.html",
+          "spa/route",
+          "assets/app.a1b2c3d4.js",
+          "styles-0123456789abcdef.css",
+        ]) {
+          // eslint-disable-next-line no-await-in-loop -- 顺序校验受保护响应头
+          const res = await serveAsset(bucket, record, subPath);
+          expect(res.status).toBe(200);
+          expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+          expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+          expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+        }
+      }
     });
 
     it("未命中且无法回退时返回 404", async () => {

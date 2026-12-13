@@ -170,7 +170,8 @@ npx skills add minorcell/skills --skill mshare
 - **单域名同源信任边界**：默认单域名路径路由模式（`https://<your-domain>/<slug>/`）下所有分享共享同一个浏览器 Origin。`mshare` 适用于托管个人或团队**受信任**的构建产物、原型与报告，不建议在同一域名下托管不可信第三方 HTML/JS。
 - **KV 最终一致性说明**：分享元数据存于 Cloudflare KV（访问计数已拆至独立 key，读路径不覆写主记录），`revoke` / `PATCH` 变更在 KV 全球同步窗口（约 60 秒）内生效。
 - **对称加密存储口令**：分享口令使用 AES-GCM（基于 `ADMIN_SECRET` 派生密钥）加密存 KV，既保护静态数据又支持 Portal 一键复制；口令比对全程常量时间。
-- **防索引与防缓存**：受保护响应统一附加 `X-Robots-Tag: noindex, nofollow`、`Cache-Control: private, no-store`、`Referrer-Policy: no-referrer`，全站 `/robots.txt` 禁止收录。
+- **防索引与分层缓存**：受保护模式（`token`/`password`）统一附加 `X-Robots-Tag: noindex, nofollow`、`Cache-Control: private, no-store`、`Referrer-Policy: no-referrer` 与全站 `/robots.txt` 禁止收录，防止过期或撤销后在浏览器缓存中滞留；`public` 模式自动区分 HTML（`max-age=0, must-revalidate`）、带内容哈希的静态资源（`max-age=31536000, immutable`）与其他文件（`max-age=300`）。
+- **R2 自动清理**：内置每日 Cloudflare Cron Trigger（`0 3 * * *`）与 `POST /api/cleanup` 接口，自动回收超过 7 天过期宽限期的分享、覆盖发布后的历史旧版本及超过 24 小时的孤儿上传对象（也可按需叠加 R2 Bucket Lifecycle 规则兜底）。
 - **防误公开**：默认强制 `token` 模式与 `7d` 过期；`--public` 与 `--ttl never` 必须显式传入。
 - **内置路由分层限流**：`wrangler.example.jsonc` 默认声明 Workers 原生 `ratelimits` Binding（`UNLOCK_RATE_LIMITER`、`API_AUTH_RATE_LIMITER`、`MISS_RATE_LIMITER`），仅约束口令解锁、`/api/*` 鉴权失败与 404 扫目录，零控制台手工配置，且不会误伤已认证静态子资源或 `mshare deploy` 多文件上传。
 - **可选 Turnstile 无感人机验证**：同时配置 `TURNSTILE_SITE_KEY`（`wrangler.jsonc` 的 `vars`）与 `TURNSTILE_SECRET_KEY`（`wrangler secret put`）即可在 `POST /<slug>/_unlock` 开启无感人机验证；先验人机、再验口令，半配置与上游异常按 Fail-Closed 处理。

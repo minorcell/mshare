@@ -33,6 +33,19 @@ export function buildR2Key(slug: string, rev: string, relativePath: string): str
   return `releases/${slug}/${rev}/${relativePath}`;
 }
 
+const HASHED_ASSET_RE = /[.-][0-9a-f]{8,}\.[a-z0-9]+$/i;
+
+/** 计算 public 模式的 Cache-Control：HTML 每次回源校验，带内容哈希的资源长缓存，其余短缓存 */
+export function buildPublicCacheControl(resolvedPath: string, contentType: string): string {
+  if (contentType.toLowerCase().startsWith("text/html")) {
+    return "public, max-age=0, must-revalidate";
+  }
+  if (HASHED_ASSET_RE.test(resolvedPath)) {
+    return "public, max-age=31536000, immutable";
+  }
+  return "public, max-age=300";
+}
+
 /** 从 R2 读取静态资源并附加统一安全头 */
 export async function serveAsset(
   bucket: R2BucketLike,
@@ -57,7 +70,11 @@ export async function serveAsset(
 
   const contentType = obj.httpMetadata?.contentType ?? guessContentType(resolvedPath);
   const headers = new Headers({ "Content-Type": contentType });
-  applySecurityHeaders(headers, record.mode === "public");
+  const isPublic = record.mode === "public";
+  applySecurityHeaders(headers, isPublic);
+  if (isPublic) {
+    headers.set("Cache-Control", buildPublicCacheControl(resolvedPath, contentType));
+  }
   return new Response(obj.body as BodyInit | null, { status: 200, headers });
 }
 
