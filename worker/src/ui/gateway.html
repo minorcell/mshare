@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>mshare gateway</title>
+    <link
+      rel="icon"
+      href="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
+    />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --text: #111111;
+        --muted: #666666;
+        --line: #e5e5e5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0c0c0c;
+          --text: #f3f3f3;
+          --muted: #9a9a9a;
+          --line: #242424;
+        }
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 32px 20px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        width: 100%;
+        max-width: 460px;
+        text-align: center;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .brand img {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        background: #ffffff;
+        border: 1px solid var(--line);
+        object-fit: cover;
+        display: block;
+      }
+      h1 {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      p {
+        font-size: 14px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      hr {
+        border: none;
+        border-top: 1px solid var(--line);
+        margin: 22px 0 14px;
+      }
+      footer {
+        font-size: 12.5px;
+        color: var(--muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+      footer a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <img
+          src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
+          alt="mshare"
+        />
+        <h1>mshare gateway</h1>
+      </div>
+      <p>Private static sharing gateway. Open a direct share link to view content.</p>
+      <hr />
+      <footer>
+        Powered by
+        <a href="https://github.com/minorcell/mshare" target="_blank" rel="noopener noreferrer"
+          >mshare</a
+        >
+      </footer>
+    </main>
+  </body>
+</html>

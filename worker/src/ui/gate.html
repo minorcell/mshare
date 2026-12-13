@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Unlock Share — {{SLUG}}</title>
+    <link
+      rel="icon"
+      href="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
+    />
     {{TURNSTILE_SCRIPT}}
     <style>
       :root {
@@ -81,17 +85,14 @@
         font-weight: 600;
         font-size: 15px;
       }
-      .brand-mark {
+      .brand-logo {
         width: 26px;
         height: 26px;
         border-radius: 7px;
-        background: var(--accent);
-        color: #fff;
-        display: grid;
-        place-items: center;
-        font-family: var(--mono);
-        font-size: 13px;
-        font-weight: 700;
+        object-fit: cover;
+        background: #ffffff;
+        border: 1px solid var(--border);
+        display: block;
       }
       .slug-chip {
         font-family: var(--mono);
@@ -177,7 +178,11 @@
     <form class="card" method="POST" action="/{{SLUG}}/_unlock">
       <div class="head">
         <div class="brand">
-          <div class="brand-mark">m</div>
+          <img
+            class="brand-logo"
+            src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
+            alt="mshare"
+          />
           <span>mshare</span>
         </div>
         <span class="slug-chip">/{{SLUG}}/</span>

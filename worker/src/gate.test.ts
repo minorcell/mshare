@@ -166,6 +166,12 @@ describe("gate", () => {
           expect(html).toContain('<html lang="en">');
           expect(html).toContain('action="/my-demo/_unlock"');
           expect(html).toContain("<title>Unlock Share — my-demo</title>");
+          expect(html).toContain(
+            "https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png",
+          );
+          expect(html).toContain('class="brand-logo"');
+          expect(html).not.toContain('<div class="brand-mark">m</div>');
+          expect(html).not.toContain("brand-mark");
           expect(CJK_REGEX.test(html)).toBe(false);
           expect(PLACEHOLDER_REGEX.test(html)).toBe(false);
           expect(html).not.toContain("challenges.cloudflare.com/turnstile");
