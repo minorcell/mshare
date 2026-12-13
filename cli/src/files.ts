@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { guessContentType } from "../../worker/src/assets.ts";
+import { guessContentType } from "../../worker/src/mime.ts";
 
 /** 待上传的单个静态文件描述符 */
 export interface LocalAssetFile {
