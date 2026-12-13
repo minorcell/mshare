@@ -172,6 +172,7 @@ Visit `https://<your-domain>/` and sign in with `ADMIN_TOKEN` to inspect all slu
 
 - Project overview: [minorcell.dev/projects/mshare](https://minorcell.dev/projects/mshare)
 - Agent Skills collection: [minorcell.dev/skills](https://minorcell.dev/skills)
+- Contributing guide: [CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ---
 
