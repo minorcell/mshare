@@ -363,7 +363,7 @@ describe("worker index", () => {
     const env = createTestEnv();
     const store = await seedPublicShare(env);
     const put = env.SHARES_KV.put;
-    let release = () => {};
+    let release!: () => void;
     const blocked = new Promise<void>((resolve) => {
       release = resolve;
     });
