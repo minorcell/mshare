@@ -163,7 +163,10 @@ Visit `https://<your-domain>/` and sign in with `ADMIN_TOKEN` to inspect all slu
 ## Security Model
 
 - **Full subresource blocking**: Unauthenticated, revoked, or expired shares return `401` / `410` for all files including `.js`, `.json`, and `.css`.
-- **Per-slug Cookie isolation**: Verified sessions set `Path=/<slug>/; HttpOnly; Secure; SameSite=Lax`, preventing cross-share access.
+- **Per-slug Cookie scoping**: Verified share sessions set `Path=/<slug>/; HttpOnly; Secure; SameSite=Lax`.
+- **HttpOnly Admin Portal sessions**: Portal sign-in uses signed `HttpOnly; Secure; SameSite=Strict` cookies scoped to `/api` (with same-origin checks on mutations) instead of storing `ADMIN_TOKEN` in `sessionStorage` or `localStorage`.
+- **Same-origin trust boundary**: In the default single-domain path-routing setup (`https://<your-domain>/<slug>/`), all shares share one browser origin. `mshare` is designed for **trusted** personal or team builds, demos, and reports — do not host untrusted third-party scripts on the same domain.
+- **Eventual consistency note**: Share metadata lives in Cloudflare KV (with visit counters decoupled into separate keys), so `revoke` and `PATCH` updates propagate globally within KV's eventual consistency window (~60s).
 - **Encrypted token storage**: Share tokens are encrypted with AES-GCM (derived from `ADMIN_SECRET`) in KV and verified in constant time.
 - **Anti-indexing & anti-caching**: Protected responses set `X-Robots-Tag: noindex, nofollow`, `Cache-Control: private, no-store`, and `Referrer-Policy: no-referrer`, with a global `/robots.txt` disallow rule.
 - **Safe defaults**: Always defaults to `token` mode and `7d` TTL; `--public` and `--ttl never` must be passed explicitly.

@@ -1,5 +1,12 @@
 import { buildR2Key, deleteR2Prefix, guessContentType } from "./assets.ts";
-import { decryptToken, encryptToken, randomHex, timingSafeEqual } from "./crypto.ts";
+import {
+  decryptToken,
+  encryptToken,
+  randomHex,
+  signAdminSession,
+  timingSafeEqual,
+  verifyAdminSession,
+} from "./crypto.ts";
 import type { Env } from "./env.ts";
 import { checkRateLimit, getClientIp } from "./ratelimit.ts";
 import {
@@ -46,10 +53,55 @@ function jsonResponse(
   });
 }
 
+const ADMIN_SESSION_COOKIE = "mshare_admin_session";
+const ADMIN_SESSION_TTL_SECONDS = 12 * 3600;
+
 function extractBearer(request: Request): string {
   const h = request.headers.get("Authorization") ?? "";
   if (!h.startsWith("Bearer ")) return "";
   return h.slice("Bearer ".length).trim();
+}
+
+function extractAdminSessionCookie(request: Request): string {
+  const raw = request.headers.get("Cookie") ?? "";
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === ADMIN_SESSION_COOKIE) {
+      return part.slice(idx + 1).trim();
+    }
+  }
+  return "";
+}
+
+function buildAdminSessionCookie(value: string, maxAgeSeconds: number): string {
+  return `${ADMIN_SESSION_COOKIE}=${value}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAgeSeconds}`;
+}
+
+function isSameOriginMutationAllowed(request: Request, origin: string): boolean {
+  const reqOrigin = request.headers.get("Origin");
+  if (reqOrigin !== null && reqOrigin !== origin) {
+    return false;
+  }
+  const fetchSite = request.headers.get("Sec-Fetch-Site");
+  if (fetchSite !== null && fetchSite !== "same-origin" && fetchSite !== "none") {
+    return false;
+  }
+  return true;
+}
+
+async function unauthorizedAdminResponse(request: Request, env: Env): Promise<Response> {
+  const withinLimit = await checkRateLimit(
+    env.API_AUTH_RATE_LIMITER,
+    `api_auth:${getClientIp(request)}`,
+  );
+  if (!withinLimit) {
+    return jsonResponse({ error: "rate_limited", message: "请求过于频繁，请稍后再试" }, 429, {
+      "Retry-After": "60",
+    });
+  }
+  return jsonResponse({ error: "unauthorized", message: "管理员口令无效" }, 401);
 }
 
 async function toAdminView(
@@ -95,22 +147,69 @@ export async function handleAdminRequest(
   env: Env,
   nowMs = Date.now(),
 ): Promise<Response> {
-  const bearer = extractBearer(request);
-  if (!timingSafeEqual(bearer, env.ADMIN_TOKEN)) {
-    const withinLimit = await checkRateLimit(
-      env.API_AUTH_RATE_LIMITER,
-      `api_auth:${getClientIp(request)}`,
-    );
-    if (!withinLimit) {
-      return jsonResponse({ error: "rate_limited", message: "请求过于频繁，请稍后再试" }, 429, {
-        "Retry-After": "60",
-      });
-    }
-    return jsonResponse({ error: "unauthorized", message: "管理员口令无效" }, 401);
-  }
-
   const url = new URL(request.url);
   const path = url.pathname.slice("/api".length);
+
+  // POST /api/auth/login：校验 ADMIN_TOKEN 并签发 HttpOnly 会话 Cookie（供 Admin Portal 使用）
+  if (request.method === "POST" && path === "/auth/login") {
+    if (!isSameOriginMutationAllowed(request, url.origin)) {
+      return jsonResponse({ error: "forbidden", message: "拒绝跨站请求" }, 403);
+    }
+    let token = "";
+    try {
+      const body = (await request.json()) as { token?: unknown };
+      if (typeof body?.token === "string") {
+        token = body.token.trim();
+      }
+    } catch {
+      return jsonResponse({ error: "invalid_input", message: "请求体格式无效" }, 400);
+    }
+    if (!timingSafeEqual(token, env.ADMIN_TOKEN)) {
+      return unauthorizedAdminResponse(request, env);
+    }
+    const expiresAtMs = nowMs + ADMIN_SESSION_TTL_SECONDS * 1000;
+    const sessionValue = await signAdminSession(env.ADMIN_TOKEN, env.ADMIN_SECRET, expiresAtMs);
+    return jsonResponse({ ok: true, expiresAt: new Date(expiresAtMs).toISOString() }, 200, {
+      "Set-Cookie": buildAdminSessionCookie(sessionValue, ADMIN_SESSION_TTL_SECONDS),
+    });
+  }
+
+  // POST /api/auth/logout：清除 Admin 会话 Cookie
+  if (request.method === "POST" && path === "/auth/logout") {
+    if (!isSameOriginMutationAllowed(request, url.origin)) {
+      return jsonResponse({ error: "forbidden", message: "拒绝跨站请求" }, 403);
+    }
+    return jsonResponse({ ok: true }, 200, {
+      "Set-Cookie": buildAdminSessionCookie("", 0),
+    });
+  }
+
+  const bearer = extractBearer(request);
+  const authedByBearer = timingSafeEqual(bearer, env.ADMIN_TOKEN);
+  let authedByCookie = false;
+  if (!authedByBearer) {
+    const cookieVal = extractAdminSessionCookie(request);
+    if (cookieVal) {
+      authedByCookie = await verifyAdminSession(
+        cookieVal,
+        env.ADMIN_TOKEN,
+        env.ADMIN_SECRET,
+        nowMs,
+      );
+    }
+  }
+
+  if (!authedByBearer && !authedByCookie) {
+    return unauthorizedAdminResponse(request, env);
+  }
+
+  // Cookie 鉴权的写操作必须通过同源检查，防止跨站请求伪造
+  if (authedByCookie && request.method !== "GET" && request.method !== "HEAD") {
+    if (!isSameOriginMutationAllowed(request, url.origin)) {
+      return jsonResponse({ error: "forbidden", message: "拒绝跨站请求" }, 403);
+    }
+  }
+
   const store = new ShareStore(env.SHARES_KV);
 
   // GET /api/shares
