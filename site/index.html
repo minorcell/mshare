@@ -3,15 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>mshare — Share Private HTML &amp; Previews in One Command</title>
+    <title>mshare — Share any HTML page with a password in 10 seconds</title>
     <meta
       name="description"
-      content="Turn any local HTML file, SPA, or frontend build into a token-protected, 7-day auto-expiring link under your own domain — self-hosted on Cloudflare Workers + R2 + KV."
+      content="Send a prototype to a client, show a preview to your team, or share a private HTML report — free, password-protected, and auto-expiring on your own domain."
     />
-    <meta property="og:title" content="mshare — Share Private HTML & Previews in One Command" />
+    <meta
+      property="og:title"
+      content="mshare — Share any HTML page with a password in 10 seconds"
+    />
     <meta
       property="og:description"
-      content="Open-source, self-hosted private static sharing gateway on Cloudflare Workers + R2 + KV. Token-protected, 7-day auto-expiring, and crawler-proof by default."
+      content="Turn any local HTML file or folder into a private, password-protected link that expires automatically. Free to self-host with AI in 3 minutes."
     />
     <meta
       property="og:image"
@@ -47,10 +50,10 @@
         </a>
 
         <nav class="nav-links" aria-label="Primary">
-          <a href="#why" data-i18n="nav_why">Why mshare</a>
-          <a href="#surfaces" data-i18n="nav_surfaces">Surfaces</a>
-          <a href="#security" data-i18n="nav_security">Security</a>
-          <a href="#deploy" data-i18n="nav_deploy">Deploy</a>
+          <a href="#scenarios" data-i18n="nav_scenarios">Use cases</a>
+          <a href="#steps" data-i18n="nav_steps">How it works</a>
+          <a href="#why" data-i18n="nav_why">Why it's easy</a>
+          <a href="#start" data-i18n="nav_start">Get started</a>
           <a href="#faq" data-i18n="nav_faq">FAQ</a>
         </nav>
 
@@ -62,7 +65,6 @@
             href="https://github.com/minorcell/mshare"
             target="_blank"
             rel="noopener noreferrer"
-            data-i18n="nav_github"
           >
             GitHub
           </a>
@@ -71,24 +73,24 @@
     </header>
 
     <main id="top">
-      <!-- HERO + INTERACTIVE STAGE -->
+      <!-- HERO + EVERYDAY INTERACTIVE DEMO -->
       <section class="hero-band">
         <div class="wrap hero">
           <div class="eyebrow" data-i18n="eyebrow">
-            MIT Open Source · Runs on your own Cloudflare free tier
+            Free &amp; open source · No servers to manage · Works with Cursor &amp; Claude Code
           </div>
 
-          <h1 data-i18n="hero_h1">Share private HTML &amp; previews in one command.</h1>
+          <h1 data-i18n="hero_h1">Made an HTML page? Share it with a password in 10 seconds.</h1>
 
           <p class="hero-sub" data-i18n="hero_sub">
-            Turn any local build, interactive prototype, or standalone HTML report into a
-            token-protected, 7-day auto-expiring link under your own domain — no SaaS lock-in, no
-            leftover hosting projects.
+            Send a prototype to a client, show a preview to your team, or share a private report —
+            without zipping broken files, setting up hosting projects, or paying monthly fees. Links
+            expire automatically.
           </p>
 
           <div class="hero-cta">
-            <a class="btn btn-lg btn-primary" href="#deploy" data-i18n="cta_deploy">
-              Deploy in 3 min
+            <a class="btn btn-lg btn-primary" href="#start" data-i18n="cta_start">
+              Set up in 3 min with AI
             </a>
             <a
               class="btn btn-lg"
@@ -101,48 +103,42 @@
             </a>
           </div>
 
-          <div class="hero-proof">
-            <span data-i18n="proof_1">133 tests · 100% coverage</span>
-            <span data-i18n="proof_2">Workers + R2 + KV</span>
-            <span data-i18n="proof_3">CLI · Agent Skill · Admin Portal</span>
-          </div>
-
-          <!-- Interactive Value-First Stage -->
+          <!-- Interactive Scenario Stage -->
           <div class="stage-wrap">
             <div class="stage-controls">
               <div
                 class="segmented"
                 id="scenarioTabs"
                 role="tablist"
-                aria-label="Use-case scenario"
+                aria-label="Choose a scenario"
               >
-                <button type="button" class="active" data-scenario="preview" data-i18n="sc_preview">
-                  Frontend Preview
+                <button type="button" class="active" data-scenario="prototype" data-i18n="sc_proto">
+                  Show a prototype
                 </button>
                 <button type="button" data-scenario="client" data-i18n="sc_client">
-                  Client Demo
+                  Send a client demo
                 </button>
                 <button type="button" data-scenario="report" data-i18n="sc_report">
-                  HTML Report
+                  Share a private report
                 </button>
               </div>
 
-              <div class="segmented" id="visitorTabs" role="tablist" aria-label="Visitor state">
-                <button type="button" class="active" data-state="blocked" data-i18n="st_blocked">
-                  1. Blocked (401)
+              <div class="segmented" id="visitorTabs" role="tablist" aria-label="What visitors see">
+                <button type="button" class="active" data-state="locked" data-i18n="st_locked">
+                  1. Locked
                 </button>
-                <button type="button" data-state="gate" data-i18n="st_gate">2. Unlock Gate</button>
-                <button type="button" data-state="unlocked" data-i18n="st_unlocked">
-                  3. Unlocked
+                <button type="button" data-state="gate" data-i18n="st_gate">
+                  2. Enter password
                 </button>
+                <button type="button" data-state="open" data-i18n="st_open">3. Live page</button>
               </div>
             </div>
 
             <div class="stage-grid">
-              <!-- Left: Terminal -->
+              <!-- Left: What you do -->
               <div class="window-card terminal-card">
                 <div class="window-bar">
-                  <span>Terminal — mshare CLI</span>
+                  <span data-i18n="stage_left_title">You share a file or folder</span>
                   <button class="copy-mini" id="copyStageCmd" type="button" data-i18n="btn_copy">
                     Copy
                   </button>
@@ -156,16 +152,16 @@
                   </div>
                   <div class="term-footer">
                     <span id="stageCaption"></span>
-                    <span>R2 immutable rev · KV atomic swap</span>
+                    <span data-i18n="stage_left_foot">Ready in seconds</span>
                   </div>
                 </div>
               </div>
 
-              <!-- Right: Visitor Browser -->
+              <!-- Right: What your recipient sees -->
               <div class="window-card browser-card">
                 <div class="window-bar">
                   <div class="url-bar" id="stageUrlBar"></div>
-                  <span class="ver-pill" id="stageModePill">token</span>
+                  <span class="ver-pill" id="stageModePill">password</span>
                 </div>
                 <div class="browser-body" id="stageBrowserBody"></div>
               </div>
@@ -174,190 +170,162 @@
         </div>
       </section>
 
-      <!-- WHY MSHARE: COMPARISON -->
-      <section class="section" id="why">
+      <!-- EVERYDAY USE CASES -->
+      <section class="section" id="scenarios">
         <div class="wrap">
           <div class="section-head">
-            <div class="section-kicker" data-i18n="why_kicker">Why mshare</div>
-            <h2 data-i18n="why_h2">Built for the awkward middle ground of temporary previews.</h2>
-            <p data-i18n="why_p">
-              Most static hosts are built for permanent public sites. Sending raw files breaks
-              everything. mshare fills the gap with zero per-preview project clutter.
-            </p>
-          </div>
-
-          <div class="compare-card">
-            <table class="compare-table">
-              <thead>
-                <tr>
-                  <th data-i18n="cmp_col_cap">Capability</th>
-                  <th data-i18n="cmp_col_zip">.html / .zip in chat</th>
-                  <th data-i18n="cmp_col_pages">Vercel / CF Pages</th>
-                  <th data-i18n="cmp_col_saas">3rd-party drop SaaS</th>
-                  <th class="col-mshare">mshare</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td data-i18n="cmp_r1">Relative JS/CSS &amp; SPA routing</td>
-                  <td class="tag-no" data-i18n="cmp_r1_zip">Broken locally</td>
-                  <td class="tag-yes" data-i18n="cmp_yes">Yes</td>
-                  <td class="tag-yes" data-i18n="cmp_yes">Yes</td>
-                  <td class="col-mshare tag-yes" data-i18n="cmp_r1_m">Yes (single Worker)</td>
-                </tr>
-                <tr>
-                  <td data-i18n="cmp_r2">Private by default (all subresources)</td>
-                  <td class="tag-no" data-i18n="cmp_na">N/A</td>
-                  <td class="tag-no" data-i18n="cmp_r2_p">Public by default</td>
-                  <td class="tag-no" data-i18n="cmp_r2_s">Paid / varies</td>
-                  <td class="col-mshare tag-yes" data-i18n="cmp_r2_m">
-                    Default token + 401 all files
-                  </td>
-                </tr>
-                <tr>
-                  <td data-i18n="cmp_r3">Auto-expiry &amp; R2 cleanup</td>
-                  <td class="tag-no" data-i18n="cmp_no">No</td>
-                  <td class="tag-no" data-i18n="cmp_r3_p">Manual teardown</td>
-                  <td class="tag-no" data-i18n="cmp_r3_s">Account limits</td>
-                  <td class="col-mshare tag-yes" data-i18n="cmp_r3_m">7d TTL + daily Cron sweep</td>
-                </tr>
-                <tr>
-                  <td data-i18n="cmp_r4">Full data ownership</td>
-                  <td class="tag-yes" data-i18n="cmp_yes">Yes</td>
-                  <td class="tag-no" data-i18n="cmp_r4_p">Platform project</td>
-                  <td class="tag-no" data-i18n="cmp_r4_s">Vendor servers</td>
-                  <td class="col-mshare tag-yes" data-i18n="cmp_r4_m">
-                    100% your Cloudflare account
-                  </td>
-                </tr>
-                <tr>
-                  <td data-i18n="cmp_r5">Zero per-preview setup</td>
-                  <td class="tag-yes" data-i18n="cmp_yes">Yes</td>
-                  <td class="tag-no" data-i18n="cmp_r5_p">New repo / project</td>
-                  <td class="tag-yes" data-i18n="cmp_yes">Yes</td>
-                  <td class="col-mshare tag-yes" data-i18n="cmp_r5_m">
-                    1 command → /&lt;slug&gt;/
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- THREE SURFACES -->
-      <section class="section section-alt" id="surfaces">
-        <div class="wrap">
-          <div class="section-head">
-            <div class="section-kicker" data-i18n="surf_kicker">Works where you work</div>
-            <h2 data-i18n="surf_h2">Three interfaces on top of one Cloudflare Worker.</h2>
-            <p data-i18n="surf_p">
-              Publish from your terminal, delegate deployment to your coding agent, or manage live
-              links from a clean web dashboard.
-            </p>
-          </div>
-
-          <div class="grid-3">
-            <article class="feature-card">
-              <span class="card-label">01 / CLI</span>
-              <h3 data-i18n="surf_cli_t">Terminal CLI</h3>
-              <p data-i18n="surf_cli_p">
-                Deploy directories or single HTML files, inspect status, rotate compromised tokens,
-                extend TTL, or prune expired previews from any script or CI pipeline.
-              </p>
-              <div class="code-snippet">npx @minorcell/mshare deploy ./dist --slug demo</div>
-            </article>
-
-            <article class="feature-card">
-              <span class="card-label">02 / Agent Skill</span>
-              <h3 data-i18n="surf_ai_t">AI Agent Skill</h3>
-              <p data-i18n="surf_ai_p">
-                Install one skill in Claude Code, Cursor, Codex, or Antigravity. Your agent
-                provisions KV &amp; R2, generates secrets, deploys the Worker, and publishes builds.
-              </p>
-              <div class="code-snippet">npx skills add minorcell/skills --skill mshare</div>
-            </article>
-
-            <article class="feature-card">
-              <span class="card-label">03 / Web UI</span>
-              <h3 data-i18n="surf_ui_t">Admin Portal</h3>
-              <p data-i18n="surf_ui_p">
-                Clean Light/Dark dashboard with KPI overview, search &amp; status filters, one-click
-                link copy, token rotation, and manual R2 cleanup — optionally isolated on its own
-                <code>ADMIN_HOST</code>.
-              </p>
-              <div class="code-snippet">https://admin.share.yourdomain.com/</div>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- SECURITY & ARCHITECTURE -->
-      <section class="section" id="security">
-        <div class="wrap">
-          <div class="section-head">
-            <div class="section-kicker" data-i18n="sec_kicker">Built for skeptics</div>
-            <h2 data-i18n="sec_h2">Hardened defaults, honest engineering trade-offs.</h2>
-            <p data-i18n="sec_p">
-              Every security boundary and storage choice is audited, documented, and backed by
-              automated tests.
+            <div class="section-kicker" data-i18n="uc_kicker">When you'll use it</div>
+            <h2 data-i18n="uc_h2">Skip zip files and messy throwaway hosting projects.</h2>
+            <p data-i18n="uc_p">
+              Whenever you have a local webpage or build that just needs a few pairs of eyes for a
+              few days.
             </p>
           </div>
 
           <div class="grid-2">
             <article class="feature-card">
-              <span class="card-label">Subresource Gating</span>
-              <h3 data-i18n="sec_1_t">Full subresource blocking &amp; no-store cache</h3>
-              <p data-i18n="sec_1_p">
-                Unauthenticated, revoked, or expired shares return 401/410 for every file —
-                including JS bundles, JSON data, and images. Protected responses send
-                <code>Cache-Control: private, no-store</code> and <code>noindex, nofollow</code>.
+              <span class="card-label" data-i18n="uc_1_l">AI &amp; Design Prototypes</span>
+              <h3 data-i18n="uc_1_t">Share what you just built in Cursor or Claude</h3>
+              <p data-i18n="uc_1_p">
+                Generated an interactive mockup or landing page locally? Turn it into a real link
+                your teammates can click on their phone or laptop right away.
               </p>
             </article>
 
             <article class="feature-card">
-              <span class="card-label">Origin Isolation</span>
-              <h3 data-i18n="sec_2_t">HttpOnly Admin sessions + optional ADMIN_HOST</h3>
-              <p data-i18n="sec_2_p">
-                Admin Portal uses HMAC-SHA256 signed <code>HttpOnly; SameSite=Strict</code> cookies
-                with CSRF origin checks (zero tokens in <code>sessionStorage</code>). Set
-                <code>ADMIN_HOST</code> to isolate Admin Portal/API onto a separate browser origin.
+              <span class="card-label" data-i18n="uc_2_l">Client Reviews</span>
+              <h3 data-i18n="uc_2_t">Send work-in-progress demos with a password</h3>
+              <p data-i18n="uc_2_p">
+                Share a pitch deck or site preview under your own brand domain. Give the client a
+                simple password, and let the link expire automatically next week.
               </p>
             </article>
 
             <article class="feature-card">
-              <span class="card-label">Atomic Releases</span>
-              <h3 data-i18n="sec_3_t">Immutable R2 prefixes &amp; automated Cron cleanup</h3>
-              <p data-i18n="sec_3_p">
-                Each deploy writes to a fresh <code>releases/&lt;slug&gt;/&lt;rev&gt;/</code> prefix
-                and flips KV atomically. Visit counters run non-blocking in
-                <code>ctx.waitUntil</code> on separate KV keys; a daily Cron sweeps expired shares
-                and stale orphan uploads.
+              <span class="card-label" data-i18n="uc_3_l">Private Reports &amp; Docs</span>
+              <h3 data-i18n="uc_3_t">Send HTML reports without public leaks</h3>
+              <p data-i18n="uc_3_p">
+                Exported an interactive data report, audit, or internal guide as HTML? Keep it off
+                Google and out of third-party file-sharing sites.
               </p>
             </article>
 
             <article class="feature-card">
-              <span class="card-label">Verified CI</span>
-              <h3 data-i18n="sec_4_t">100% coverage + real Miniflare &amp; npm pack E2E</h3>
-              <p data-i18n="sec_4_p">
-                Every PR runs 133 unit tests (100% line/branch/function coverage), an isolated
-                <code>npm pack</code> Node ESM smoke test, and full CLI-to-Miniflare lifecycle E2E
-                including route-stratified rate limits and dual-origin isolation.
+              <span class="card-label" data-i18n="uc_4_l">Team Previews</span>
+              <h3 data-i18n="uc_4_t">Stop leaving dozens of forgotten demo sites behind</h3>
+              <p data-i18n="uc_4_p">
+                No need to create a new project for every temporary preview. Everything lives neatly
+                in one place and cleans itself up when the timer runs out.
               </p>
             </article>
           </div>
         </div>
       </section>
 
-      <!-- DEPLOY IN 3 MINUTES -->
-      <section class="section section-alt" id="deploy">
+      <!-- HOW IT WORKS IN 3 SIMPLE STEPS -->
+      <section class="section section-alt" id="steps">
         <div class="wrap">
           <div class="section-head">
-            <div class="section-kicker" data-i18n="dep_kicker">Zero-friction self-hosting</div>
-            <h2 data-i18n="dep_h2">Deploy to your own Cloudflare account in ~3 minutes.</h2>
+            <div class="section-kicker" data-i18n="st_kicker">How it works</div>
+            <h2 data-i18n="st_h2">Three steps. No server knowledge needed.</h2>
+            <p data-i18n="st_p">Set it up once in 3 minutes, then share pages whenever you need.</p>
+          </div>
+
+          <div class="grid-3">
+            <article class="feature-card">
+              <span class="card-label">Step 01</span>
+              <h3 data-i18n="s1_t">Let your AI set it up once</h3>
+              <p data-i18n="s1_p">
+                Paste one sentence into Cursor or Claude Code. It connects to your free Cloudflare
+                account and sets everything up for you automatically.
+              </p>
+              <div class="code-snippet" data-i18n="s1_c">~3 minutes · one-time setup</div>
+            </article>
+
+            <article class="feature-card">
+              <span class="card-label">Step 02</span>
+              <h3 data-i18n="s2_t">Share a file or folder</h3>
+              <p data-i18n="s2_p">
+                Run one short command — or simply ask your AI assistant to share the folder. You get
+                a clean link and password immediately.
+              </p>
+              <div class="code-snippet">mshare deploy ./dist --slug demo</div>
+            </article>
+
+            <article class="feature-card">
+              <span class="card-label">Step 03</span>
+              <h3 data-i18n="s3_t">Forget about cleanup</h3>
+              <p data-i18n="s3_p">
+                Every link expires in 7 days by default. Need to extend it, change the password, or
+                turn it off early? One click in your web dashboard.
+              </p>
+              <div class="code-snippet" data-i18n="s3_c">Auto-expires · revoke anytime</div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- WHY IT'S STRESS-FREE -->
+      <section class="section" id="why">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="sf_kicker">Peace of mind</div>
+            <h2 data-i18n="sf_h2">Private, tidy, and completely yours by default.</h2>
+            <p data-i18n="sf_p">
+              You shouldn't have to worry about private drafts showing up on Google or sitting on a
+              stranger's server forever.
+            </p>
+          </div>
+
+          <div class="grid-2">
+            <article class="feature-card">
+              <span class="card-label" data-i18n="sf_1_l">Private by default</span>
+              <h3 data-i18n="sf_1_t">Locked behind a password &amp; hidden from search</h3>
+              <p data-i18n="sf_1_p">
+                Without the password, nobody can view your page, images, or scripts. Search engines
+                are blocked automatically so drafts never leak.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <span class="card-label" data-i18n="sf_2_l">Self-cleaning</span>
+              <h3 data-i18n="sf_2_t">Links expire in 7 days and clean up old files</h3>
+              <p data-i18n="sf_2_p">
+                Temporary previews stop working automatically when time is up, and old files are
+                swept away in the background so nothing piles up.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <span class="card-label" data-i18n="sf_3_l">100% yours · $0/month</span>
+              <h3 data-i18n="sf_3_t">Runs inside your own free Cloudflare account</h3>
+              <p data-i18n="sf_3_p">
+                Your files never touch our servers. Personal and small-team sharing fits comfortably
+                inside Cloudflare's free tier with no monthly bill.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <span class="card-label" data-i18n="sf_4_l">Simple web dashboard</span>
+              <h3 data-i18n="sf_4_t">Manage everything with clicks or commands</h3>
+              <p data-i18n="sf_4_p">
+                Prefer a visual UI? Open your private dashboard to copy links, extend expiry, rotate
+                passwords, or turn off any share in one click.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- GET STARTED -->
+      <section class="section section-alt" id="start">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="dep_kicker">Get started</div>
+            <h2 data-i18n="dep_h2">Have your own private sharing link in 3 minutes.</h2>
             <p data-i18n="dep_p">
-              No servers to patch, no monthly SaaS bill. Everything — Worker code, R2 bucket, KV
-              metadata, and encryption secrets — stays in your account.
+              The easiest way is to let your AI coding tool handle the setup. Prefer doing it by
+              hand? Switch to the manual tab.
             </p>
           </div>
 
@@ -365,10 +333,10 @@
             <div class="deploy-head">
               <div class="segmented" id="deployTabs" role="tablist">
                 <button type="button" class="active" data-deploy="ai" data-i18n="dep_tab_ai">
-                  Deploy with AI Agent (Recommended)
+                  Let AI set it up (Easiest)
                 </button>
                 <button type="button" data-deploy="manual" data-i18n="dep_tab_manual">
-                  Manual Wrangler CLI
+                  Manual setup
                 </button>
               </div>
               <button
@@ -377,16 +345,15 @@
                 type="button"
                 data-i18n="btn_copy_deploy"
               >
-                Copy instructions
+                Copy prompt
               </button>
             </div>
 
             <div class="deploy-body">
               <div id="deploy-ai">
                 <p class="deploy-note" data-i18n="dep_ai_note">
-                  Paste this prompt into Claude Code, Cursor, Codex, or Antigravity. Your agent will
-                  install the mshare skill, provision KV &amp; R2, deploy the Worker, and verify
-                  your local CLI login.
+                  Copy and paste this into Cursor, Claude Code, Codex, or Antigravity. It will guide
+                  you step by step and set everything up in your own free Cloudflare account.
                 </p>
                 <pre class="prompt-pre" id="aiPromptText">
 Please read https://minorcell.dev/skills.md to install the `mshare` skill first,
@@ -395,15 +362,15 @@ then follow its self-hosting steps to deploy minorcell/mshare to my own Cloudfla
 
               <div id="deploy-manual" class="hidden">
                 <p class="deploy-note" data-i18n="dep_manual_note">
-                  Prerequisites: Cloudflare account with R2 enabled, Node.js 20+, and Wrangler
-                  signed in (<code>wrangler login</code>).
+                  Requires Node.js 20+ and a free Cloudflare account signed in with
+                  <code>wrangler login</code>.
                 </p>
                 <pre class="prompt-pre" id="manualCmdText">
 git clone https://github.com/minorcell/mshare.git &amp;&amp; cd mshare
 pnpm install
 wrangler kv namespace create SHARES_KV
 wrangler r2 bucket create mshare-assets
-cp wrangler.example.jsonc wrangler.jsonc   # fill domain &amp; KV id
+cp wrangler.example.jsonc wrangler.jsonc
 wrangler secret put ADMIN_TOKEN
 wrangler secret put ADMIN_SECRET
 pnpm deploy:worker</pre>
@@ -411,8 +378,8 @@ pnpm deploy:worker</pre>
 
               <div class="deploy-actions">
                 <span data-i18n="dep_foot">
-                  Fits comfortably within Cloudflare Workers, R2, and KV free tiers for personal
-                  &amp; team previews.
+                  Need a public link without a password? Just add <code>--public</code> when
+                  sharing.
                 </span>
                 <a
                   href="https://minorcell.dev/skills/mshare"
@@ -420,7 +387,7 @@ pnpm deploy:worker</pre>
                   rel="noopener noreferrer"
                   data-i18n="dep_skill_link"
                 >
-                  Read full Agent Skill docs →
+                  Read setup guide →
                 </a>
               </div>
             </div>
@@ -428,70 +395,77 @@ pnpm deploy:worker</pre>
         </div>
       </section>
 
-      <!-- FAQ -->
+      <!-- SIMPLE FAQ -->
       <section class="section" id="faq">
         <div class="wrap">
           <div class="section-head">
             <div class="section-kicker">FAQ</div>
-            <h2 data-i18n="faq_h2">Common questions from developers.</h2>
+            <h2 data-i18n="faq_h2">Quick answers.</h2>
           </div>
 
           <div class="faq-list" id="faqList">
             <div class="faq-item open">
               <button class="faq-q" type="button">
-                <span data-i18n="faq_1_q"
-                  >Why not just use Cloudflare Pages + Cloudflare Access?</span
-                >
+                <span data-i18n="faq_1_q">Do I need to know how to manage servers?</span>
                 <span class="plus">−</span>
               </button>
               <div class="faq-a" data-i18n="faq_1_a">
-                Cloudflare Pages creates a separate project per repo/site, defaults to public URLs,
-                and requires configuring Access policies and email OTP for recipients. mshare runs
-                as a single Worker routing unlimited temporary <code>/&lt;slug&gt;/</code> previews
-                from one CLI command, with per-slug tokens and automatic 7-day expiry out of the
-                box.
+                No. There is no server to rent or maintain. If you use Cursor or Claude Code, you
+                just paste one prompt and it sets everything up on your free Cloudflare account in
+                about 3 minutes.
               </div>
             </div>
 
             <div class="faq-item">
               <button class="faq-q" type="button">
-                <span data-i18n="faq_2_q"
-                  >What happens to R2 files after a share expires or gets overwritten?</span
-                >
+                <span data-i18n="faq_2_q">Does it cost anything to run?</span>
                 <span class="plus">+</span>
               </button>
               <div class="faq-a" data-i18n="faq_2_a">
-                Expired shares immediately return 410 and remain recoverable during a 7-day grace
-                period. After that, the built-in daily Cron Trigger (03:00 UTC) and
-                <code>POST /api/cleanup</code> automatically delete expired R2 prefixes, superseded
-                revisions, and orphaned uploads older than 24 hours.
+                mshare is free and open source (MIT). For normal personal and small-team sharing, it
+                runs comfortably within Cloudflare's free tier ($0/month).
               </div>
             </div>
 
             <div class="faq-item">
               <button class="faq-q" type="button">
-                <span data-i18n="faq_3_q">Can I host untrusted third-party HTML/JS on mshare?</span>
+                <span data-i18n="faq_3_q">Can Google or strangers find my private links?</span>
                 <span class="plus">+</span>
               </button>
               <div class="faq-a" data-i18n="faq_3_a">
-                mshare is designed for trusted personal and team artifacts (frontend builds, client
-                demos, internal reports). Setting <code>ADMIN_HOST</code> isolates the Admin
-                Portal/API onto its own browser origin, while shares under the share domain still
-                share one origin by design.
+                No. Every share is password-protected by default and marked to stay out of search
+                engines. Even direct links to images or scripts inside your share stay locked until
+                the visitor enters the password.
               </div>
             </div>
 
             <div class="faq-item">
               <button class="faq-q" type="button">
-                <span data-i18n="faq_4_q">How much does it cost to self-host?</span>
+                <span data-i18n="faq_4_q">What if I want to turn off a link right away?</span>
                 <span class="plus">+</span>
               </button>
               <div class="faq-a" data-i18n="faq_4_a">
-                Zero monthly fee for typical personal or small-team usage. mshare fits comfortably
-                inside Cloudflare's free tiers for Workers (100k req/day), R2 (10 GB storage, zero
-                egress fees), and KV.
+                Click "Revoke" in your web dashboard (or run
+                <code>mshare revoke &lt;name&gt;</code>) and the link stops working. You can also
+                change the password or extend the expiry anytime.
               </div>
             </div>
+          </div>
+
+          <!-- Low-key engineering bar for technical readers -->
+          <div class="eng-strip">
+            <span data-i18n="eng_note">
+              For engineers: MIT open source · Cloudflare Workers + R2 + KV · optional separate
+              <code>ADMIN_HOST</code> · 133 tests (100% coverage) + real Miniflare E2E.
+            </span>
+            <a
+              href="https://github.com/minorcell/mshare"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="eng_link"
+            >
+              Read architecture on GitHub →
+            </a>
           </div>
         </div>
       </section>
