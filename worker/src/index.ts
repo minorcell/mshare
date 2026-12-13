@@ -83,10 +83,9 @@ export async function handleFetch(
     return gate.response;
   }
 
-  // 访问根入口时累加访问次数
+  // 访问根入口时在独立 KV key 上累加访问次数，避免读路径覆写主记录
   if (subPath === "" || subPath === "index.html") {
-    record.visits += 1;
-    await store.put(record);
+    await store.incrementVisits(record.slug, record.visits);
   }
 
   return serveAsset(env.ASSETS_R2, record, subPath);

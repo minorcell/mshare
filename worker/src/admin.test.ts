@@ -523,5 +523,115 @@ describe("admin", () => {
       const unknown = await handleAdminRequest(authRequest("/unknown"), env, NOW_MS);
       expect(unknown.status).toBe(404);
     });
+
+    it("兼容旧记录 visits 回退、独立计数键更新、损坏值容错及 DELETE 清理 visits:<slug>", async () => {
+      const { env, kvMap } = createTestEnv();
+      const store = new ShareStore(env.SHARES_KV);
+
+      // 构造仅有旧 ShareRecord.visits=10、尚未生成 visits:legacy 的记录
+      await store.put({
+        slug: "legacy",
+        activeRev: "r_1",
+        mode: "public",
+        encryptedToken: "",
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        visits: 10,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      });
+
+      // 未迁移前，GET /shares 与 GET /shares/:slug 均回退返回 record.visits=10
+      const listBefore = (await (
+        await handleAdminRequest(authRequest("/shares"), env, NOW_MS)
+      ).json()) as { items: ShareAdminView[] };
+      expect(listBefore.items[0].visits).toBe(10);
+
+      const detailBefore = (await (
+        await handleAdminRequest(authRequest("/shares/legacy"), env, NOW_MS)
+      ).json()) as ShareAdminView;
+      expect(detailBefore.visits).toBe(10);
+
+      // 模拟访问递增：从旧 visits=10 递增写入 visits:legacy="11"
+      await store.incrementVisits("legacy", 10);
+      expect(kvMap.get("visits:legacy")).toBe("11");
+      expect((await store.get("legacy"))?.visits).toBe(10);
+
+      // GET /shares 与 GET /shares/:slug 均返回更新后的 11
+      const listAfter = (await (
+        await handleAdminRequest(authRequest("/shares"), env, NOW_MS)
+      ).json()) as { items: ShareAdminView[] };
+      expect(listAfter.items[0].visits).toBe(11);
+
+      const detailAfter = (await (
+        await handleAdminRequest(authRequest("/shares/legacy"), env, NOW_MS)
+      ).json()) as ShareAdminView;
+      expect(detailAfter.visits).toBe(11);
+
+      // PATCH / revoke / commit 均透出独立计数键的最新 visits
+      const patched = (await (
+        await handleAdminRequest(
+          authRequest("/shares/legacy", {
+            method: "PATCH",
+            body: JSON.stringify({ spa: true }),
+          }),
+          env,
+          NOW_MS + 1000,
+        )
+      ).json()) as ShareAdminView;
+      expect(patched.visits).toBe(11);
+
+      const revoked = (await (
+        await handleAdminRequest(
+          authRequest("/shares/legacy/revoke", { method: "POST" }),
+          env,
+          NOW_MS + 2000,
+        )
+      ).json()) as ShareAdminView;
+      expect(revoked.enabled).toBe(false);
+      expect(revoked.visits).toBe(11);
+
+      const recommitted = (await (
+        await handleAdminRequest(
+          authRequest("/shares/legacy/commit", {
+            method: "POST",
+            body: JSON.stringify({ rev: "r_2" }),
+          }),
+          env,
+          NOW_MS + 3000,
+        )
+      ).json()) as ShareAdminView;
+      expect(recommitted.visits).toBe(11);
+
+      // 损坏的 visits:legacy 值回退到 record.visits=10 且不报错
+      kvMap.set("visits:legacy", "NaN");
+      const corruptDetail = (await (
+        await handleAdminRequest(authRequest("/shares/legacy"), env, NOW_MS + 4000)
+      ).json()) as ShareAdminView;
+      expect(corruptDetail.visits).toBe(10);
+
+      // DELETE 同时删除 share:legacy 与 visits:legacy，重用 slug 时计数归零
+      const delRes = await handleAdminRequest(
+        authRequest("/shares/legacy", { method: "DELETE" }),
+        env,
+        NOW_MS + 5000,
+      );
+      expect(delRes.status).toBe(200);
+      expect(kvMap.has("share:legacy")).toBe(false);
+      expect(kvMap.has("visits:legacy")).toBe(false);
+
+      const recreated = (await (
+        await handleAdminRequest(
+          authRequest("/shares/legacy/commit", {
+            method: "POST",
+            body: JSON.stringify({ rev: "r_1", mode: "public" }),
+          }),
+          env,
+          NOW_MS + 6000,
+        )
+      ).json()) as ShareAdminView;
+      expect(recreated.visits).toBe(0);
+    });
   });
 });

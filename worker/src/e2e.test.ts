@@ -298,6 +298,19 @@ describe("E2E 双层防护全链路夹具测试（ratelimits + Turnstile）", ()
       ),
     );
     expect(assetResponses.every((r) => r.status === 200)).toBe(true);
+
+    // 8. 校验管理端视图中 visits 仅因 index.html 累加 1 次，24 个 JS 子资源不触发计数
+    const detailRes = await handleFetch(
+      new Request(`${ORIGIN}/api/shares/e2e-app`, {
+        headers: { Authorization: `Bearer ${ADMIN_TOKEN}`, "CF-Connecting-IP": adminIp },
+      }),
+      env,
+      NOW_MS,
+      turnstile.fetchFn,
+    );
+    expect(detailRes.status).toBe(200);
+    const detail = (await detailRes.json()) as { visits: number };
+    expect(detail.visits).toBe(1);
   });
 
   it("攻击模拟：解锁爆破、/api 鉴权爆破与 404 扫目录均触发 429，且互不干扰正常流量", async () => {

@@ -23,6 +23,13 @@ export interface ShareRecord {
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$|^[a-z0-9]$/;
 const RESERVED_SLUGS = new Set(["api", "healthz", "favicon.ico", "robots.txt"]);
 const KV_PREFIX = "share:";
+const VISITS_PREFIX = "visits:";
+
+function parseVisits(raw: string | null, fallback: number): number {
+  if (raw === null || !/^\d+$/.test(raw)) return fallback;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) ? parsed : fallback;
+}
 
 /** 校验 slug 合法性：仅允许小写字母、数字与短横线，禁止保留路径 */
 export function validateSlug(slug: string): boolean {
@@ -65,7 +72,23 @@ export class ShareStore {
   }
 
   async delete(slug: string): Promise<void> {
-    await this.kv.delete(`${KV_PREFIX}${slug}`);
+    await Promise.all([
+      this.kv.delete(`${KV_PREFIX}${slug}`),
+      this.kv.delete(`${VISITS_PREFIX}${slug}`),
+    ]);
+  }
+
+  /** 读取独立存储的访问计数；若尚未迁移则回退到旧记录中的 visits */
+  async getVisits(slug: string, fallback = 0): Promise<number> {
+    const raw = await this.kv.get(`${VISITS_PREFIX}${slug}`);
+    return parseVisits(raw, fallback);
+  }
+
+  /** 在独立 KV key 上递增访问次数，避免读路径覆写主 ShareRecord */
+  async incrementVisits(slug: string, fallback = 0): Promise<number> {
+    const next = (await this.getVisits(slug, fallback)) + 1;
+    await this.kv.put(`${VISITS_PREFIX}${slug}`, String(next));
+    return next;
   }
 
   async list(): Promise<ShareRecord[]> {
