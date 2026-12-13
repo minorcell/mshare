@@ -54,14 +54,17 @@ function extractBearer(request: Request): string {
 
 async function toAdminView(
   record: ShareRecord,
+  store: ShareStore,
   origin: string,
   adminSecret: string,
   nowMs = Date.now(),
 ): Promise<ShareAdminView> {
-  const token =
+  const [token, visits] = await Promise.all([
     record.mode === "public" || !record.encryptedToken
-      ? ""
-      : await decryptToken(record.encryptedToken, adminSecret);
+      ? Promise.resolve("")
+      : decryptToken(record.encryptedToken, adminSecret),
+    store.getVisits(record.slug, record.visits),
+  ]);
   const baseUrl = `${origin}/${record.slug}/`;
   const shareUrl =
     record.mode === "token" && token ? `${baseUrl}?token=${encodeURIComponent(token)}` : baseUrl;
@@ -76,7 +79,7 @@ async function toAdminView(
     enabled: record.enabled,
     expired: isExpired(record, nowMs),
     spa: record.spa,
-    visits: record.visits,
+    visits,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
@@ -114,7 +117,7 @@ export async function handleAdminRequest(
   if (request.method === "GET" && path === "/shares") {
     const records = await store.list();
     const items = await Promise.all(
-      records.map((r) => toAdminView(r, url.origin, env.ADMIN_SECRET, nowMs)),
+      records.map((r) => toAdminView(r, store, url.origin, env.ADMIN_SECRET, nowMs)),
     );
     return jsonResponse({ items });
   }
@@ -202,7 +205,7 @@ export async function handleAdminRequest(
       updatedAt: nowIso,
     };
     await store.put(record);
-    return jsonResponse(await toAdminView(record, url.origin, env.ADMIN_SECRET, nowMs));
+    return jsonResponse(await toAdminView(record, store, url.origin, env.ADMIN_SECRET, nowMs));
   }
 
   // POST /api/shares/:slug/revoke
@@ -213,7 +216,7 @@ export async function handleAdminRequest(
     record.enabled = false;
     record.updatedAt = new Date(nowMs).toISOString();
     await store.put(record);
-    return jsonResponse(await toAdminView(record, url.origin, env.ADMIN_SECRET, nowMs));
+    return jsonResponse(await toAdminView(record, store, url.origin, env.ADMIN_SECRET, nowMs));
   }
 
   // GET / PATCH / DELETE /api/shares/:slug
@@ -224,7 +227,7 @@ export async function handleAdminRequest(
     if (!record) return jsonResponse({ error: "not_found", message: "分享项不存在" }, 404);
 
     if (request.method === "GET") {
-      return jsonResponse(await toAdminView(record, url.origin, env.ADMIN_SECRET, nowMs));
+      return jsonResponse(await toAdminView(record, store, url.origin, env.ADMIN_SECRET, nowMs));
     }
 
     if (request.method === "PATCH") {
@@ -262,7 +265,7 @@ export async function handleAdminRequest(
 
       record.updatedAt = new Date(nowMs).toISOString();
       await store.put(record);
-      return jsonResponse(await toAdminView(record, url.origin, env.ADMIN_SECRET, nowMs));
+      return jsonResponse(await toAdminView(record, store, url.origin, env.ADMIN_SECRET, nowMs));
     }
 
     if (request.method === "DELETE") {

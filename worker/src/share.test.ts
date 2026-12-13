@@ -136,7 +136,7 @@ describe("share", () => {
       expect((await store.list()).map((r) => r.slug)).toEqual(["newer"]);
     });
 
-    it("list 时自动跳过已被并发删除的空值键", async () => {
+    it("list 时自动跳过已被并发删除的空值键且忽略 visits:* 计数键", async () => {
       const valid = makeRecord({ slug: "valid" });
       const kv: KVStore = {
         async get(key) {
@@ -144,13 +144,98 @@ describe("share", () => {
         },
         async put() {},
         async delete() {},
-        async list() {
-          return { keys: [{ name: "share:valid" }, { name: "share:ghost" }] };
+        async list(options) {
+          const all = [{ name: "share:valid" }, { name: "share:ghost" }, { name: "visits:valid" }];
+          const prefix = options?.prefix ?? "";
+          return { keys: all.filter((k) => k.name.startsWith(prefix)) };
         },
       };
 
       const store = new ShareStore(kv);
       expect(await store.list()).toEqual([valid]);
+    });
+
+    it("getVisits 与 incrementVisits 在独立 visits:<slug> 键上读写，绝不覆写 share:<slug>", async () => {
+      const putKeys: string[] = [];
+      const baseKv = createMemoryKV();
+      const kv: KVStore = {
+        get: (k) => baseKv.get(k),
+        put: async (k, v) => {
+          putKeys.push(k);
+          await baseKv.put(k, v);
+        },
+        delete: (k) => baseKv.delete(k),
+        list: (o) => baseKv.list(o),
+      };
+      const store = new ShareStore(kv);
+
+      // 无独立计数键时默认回退到 0
+      expect(await store.getVisits("fresh")).toBe(0);
+      expect(await store.incrementVisits("fresh")).toBe(1);
+      expect(await store.getVisits("fresh")).toBe(1);
+      expect(await kv.get("visits:fresh")).toBe("1");
+      expect(putKeys).toEqual(["visits:fresh"]);
+
+      // 兼容旧 ShareRecord.visits：无 visits:<slug> 时回退到 fallback，首次递增从 fallback 起步
+      const legacy = makeRecord({ slug: "legacy", visits: 42 });
+      await store.put(legacy);
+      putKeys.length = 0;
+
+      expect(await store.getVisits("legacy", legacy.visits)).toBe(42);
+      expect(await store.incrementVisits("legacy", legacy.visits)).toBe(43);
+      expect(await store.getVisits("legacy", legacy.visits)).toBe(43);
+      // 仅写入 visits:legacy，未覆写 share:legacy
+      expect(putKeys).toEqual(["visits:legacy"]);
+      expect((await store.get("legacy"))?.visits).toBe(42);
+
+      // visits:<slug> 为合法 "0" 时优先使用独立键而非 fallback
+      await kv.put("visits:zero", "0");
+      expect(await store.getVisits("zero", 99)).toBe(0);
+    });
+
+    it("visits:<slug> 存在损坏或非法值时优雅回退到 fallback 且不抛异常", async () => {
+      const corruptValues = [
+        "NaN",
+        "-1",
+        "-999",
+        "",
+        "   ",
+        "abc",
+        "Infinity",
+        "12abc",
+        "3.7",
+        "999999999999999999999",
+      ];
+
+      for (const raw of corruptValues) {
+        const kv = createMemoryKV({ "visits:bad": raw });
+        const store = new ShareStore(kv);
+
+        // eslint-disable-next-line no-await-in-loop -- 逐个验证不同损坏值的回退与修复行为
+        expect(await store.getVisits("bad", 7)).toBe(7);
+        // eslint-disable-next-line no-await-in-loop -- 逐个验证默认 fallback=0 的行为
+        expect(await store.getVisits("bad")).toBe(0);
+        // eslint-disable-next-line no-await-in-loop -- 递增时从 fallback 正常修复计数器
+        expect(await store.incrementVisits("bad", 7)).toBe(8);
+        // eslint-disable-next-line no-await-in-loop -- 修复后可读到合法字符串
+        expect(await kv.get("visits:bad")).toBe("8");
+      }
+    });
+
+    it("delete 同时删除 share:<slug> 与 visits:<slug>，不残留孤立计数键", async () => {
+      const kv = createMemoryKV();
+      const store = new ShareStore(kv);
+      await store.put(makeRecord({ slug: "doomed", visits: 3 }));
+      await store.incrementVisits("doomed", 3);
+
+      expect(await kv.get("share:doomed")).not.toBeNull();
+      expect(await kv.get("visits:doomed")).toBe("4");
+
+      await store.delete("doomed");
+
+      expect(await kv.get("share:doomed")).toBeNull();
+      expect(await kv.get("visits:doomed")).toBeNull();
+      expect(await store.getVisits("doomed")).toBe(0);
     });
   });
 });
