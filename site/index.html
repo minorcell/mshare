@@ -1,823 +1,530 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>mshare — Private Static Sharing on Cloudflare</title>
+    <title>mshare — Share Private HTML &amp; Previews in One Command</title>
     <meta
       name="description"
-      content="Open-source, self-hosted private static sharing gateway on Cloudflare Workers + R2 + KV."
+      content="Turn any local HTML file, SPA, or frontend build into a token-protected, 7-day auto-expiring link under your own domain — self-hosted on Cloudflare Workers + R2 + KV."
     />
+    <meta property="og:title" content="mshare — Share Private HTML & Previews in One Command" />
+    <meta
+      property="og:description"
+      content="Open-source, self-hosted private static sharing gateway on Cloudflare Workers + R2 + KV. Token-protected, 7-day auto-expiring, and crawler-proof by default."
+    />
+    <meta
+      property="og:image"
+      content="https://raw.githubusercontent.com/minorcell/mshare/main/assets/banner.gif"
+    />
+    <meta property="og:type" content="website" />
     <link
       rel="icon"
       href="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
     />
-    <style>
-      :root {
-        --bg: #050608;
-        --surface: rgba(12, 14, 19, 0.72);
-        --surface-solid: #0c0e13;
-        --border: rgba(255, 255, 255, 0.09);
-        --border-hi: rgba(255, 255, 255, 0.18);
-        --text: #f4f5f7;
-        --muted: #8b92a2;
-        --dim: #555c6e;
-        --accent: #e4e8f0;
-        --green: #34d399;
-        --blue: #60a5fa;
-        --amber: #fbbf24;
-        --font-sans:
-          -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB",
-          Inter, sans-serif;
-        --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-      html,
-      body {
-        height: 100%;
-      }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--text);
-        font-family: var(--font-sans);
-        line-height: 1.55;
-        -webkit-font-smoothing: antialiased;
-        overflow-x: hidden;
-      }
-
-      /* Fullscreen native WebGL shader backdrop */
-      #gl-canvas {
-        position: fixed;
-        inset: 0;
-        width: 100vw;
-        height: 100vh;
-        z-index: -1;
-        pointer-events: none;
-        display: block;
-      }
-
-      a {
-        color: inherit;
-        text-decoration: none;
-      }
-
-      .wrap {
-        width: 100%;
-        max-width: 920px;
-        margin: 0 auto;
-        padding: 0 24px;
-      }
-
-      /* Full-width Minimal Topbar */
-      header {
-        position: sticky;
-        top: 0;
-        z-index: 30;
-        width: 100%;
-        padding: 18px 36px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        border-bottom: 1px solid var(--border);
-        background: rgba(5, 6, 8, 0.56);
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
-      }
-      .brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        font-weight: 650;
-        font-size: 15px;
-        letter-spacing: -0.02em;
-      }
-      .brand img {
-        width: 24px;
-        height: 24px;
-        border-radius: 6px;
-      }
-      .ver {
-        font-family: var(--font-mono);
-        font-size: 11px;
-        color: var(--muted);
-        padding: 2px 7px;
-        border-radius: 6px;
-        border: 1px solid var(--border);
-      }
-      .nav-r {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        font-size: 13.5px;
-        color: var(--muted);
-      }
-      .nav-r a:hover {
-        color: var(--text);
-      }
-      .lang-btn {
-        background: transparent;
-        border: 1px solid var(--border);
-        color: var(--muted);
-        font-size: 12px;
-        font-weight: 600;
-        padding: 4px 10px;
-        border-radius: 7px;
-        cursor: pointer;
-        transition: all 0.15s ease;
-      }
-      .lang-btn:hover {
-        color: var(--text);
-        border-color: var(--border-hi);
-      }
-
-      /* Hero */
-      .hero {
-        padding: 84px 0 64px;
-      }
-      .kicker {
-        font-family: var(--font-mono);
-        font-size: 12px;
-        color: var(--muted);
-        letter-spacing: 0.04em;
-        margin-bottom: 18px;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: var(--green);
-        box-shadow: 0 0 8px var(--green);
-      }
-      h1 {
-        margin: 0 0 18px;
-        font-size: clamp(38px, 6vw, 64px);
-        font-weight: 750;
-        line-height: 1.08;
-        letter-spacing: -0.04em;
-        max-width: 760px;
-        color: #ffffff;
-      }
-      .lead {
-        margin: 0 0 36px;
-        font-size: 17px;
-        color: var(--muted);
-        max-width: 560px;
-        font-weight: 400;
-      }
-
-      .actions {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        flex-wrap: wrap;
-        margin-bottom: 44px;
-      }
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        height: 42px;
-        padding: 0 18px;
-        border-radius: 10px;
-        font-size: 14px;
-        font-weight: 600;
-        cursor: pointer;
-        border: 1px solid transparent;
-        transition: all 0.15s ease;
-      }
-      .btn-white {
-        background: #ffffff;
-        color: #09090b;
-      }
-      .btn-white:hover {
-        opacity: 0.9;
-        transform: translateY(-1px);
-      }
-      .btn-ghost {
-        background: var(--surface);
-        backdrop-filter: blur(12px);
-        border-color: var(--border);
-        color: var(--text);
-      }
-      .btn-ghost:hover {
-        border-color: var(--border-hi);
-      }
-
-      /* Unified Command / Prompt Box */
-      .console {
-        background: var(--surface);
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        overflow: hidden;
-        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
-      }
-      .console-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 14px;
-        border-bottom: 1px solid var(--border);
-        gap: 10px;
-        flex-wrap: wrap;
-      }
-      .tabs {
-        display: flex;
-        gap: 4px;
-      }
-      .tab {
-        background: transparent;
-        border: 0;
-        color: var(--muted);
-        font-size: 12.5px;
-        font-weight: 600;
-        padding: 6px 11px;
-        border-radius: 7px;
-        cursor: pointer;
-        transition: all 0.14s ease;
-      }
-      .tab.active {
-        background: rgba(255, 255, 255, 0.09);
-        color: var(--text);
-      }
-      .copy-btn {
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid var(--border);
-        color: var(--text);
-        font-size: 12px;
-        font-weight: 600;
-        padding: 5px 11px;
-        border-radius: 7px;
-        cursor: pointer;
-        transition: all 0.14s ease;
-      }
-      .copy-btn:hover {
-        border-color: var(--border-hi);
-      }
-      .copy-btn.ok {
-        color: var(--green);
-        border-color: rgba(52, 211, 153, 0.45);
-      }
-
-      .console-body {
-        padding: 20px 22px;
-        font-family: var(--font-mono);
-        font-size: 13.5px;
-        line-height: 1.75;
-        color: #e6ebf4;
-        white-space: pre-wrap;
-        word-break: break-word;
-      }
-
-      /* Interactive Mode Strip */
-      .demo-section {
-        padding: 28px 0 64px;
-      }
-      .demo-controls {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        margin-bottom: 14px;
-      }
-      .pill-row {
-        display: flex;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-      .pill {
-        background: var(--surface);
-        border: 1px solid var(--border);
-        color: var(--muted);
-        font-family: var(--font-mono);
-        font-size: 12px;
-        padding: 5px 11px;
-        border-radius: 999px;
-        cursor: pointer;
-        transition: all 0.14s ease;
-      }
-      .pill.active {
-        background: rgba(255, 255, 255, 0.11);
-        border-color: var(--border-hi);
-        color: #fff;
-      }
-      .c-g {
-        color: var(--green);
-      }
-      .c-b {
-        color: var(--blue);
-      }
-      .c-a {
-        color: var(--amber);
-      }
-      .c-d {
-        color: var(--dim);
-      }
-
-      /* Minimal 4-col editorial specs (no heavy cards) */
-      .specs {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 28px;
-        padding: 40px 0 56px;
-        border-top: 1px solid var(--border);
-      }
-      .spec-num {
-        font-family: var(--font-mono);
-        font-size: 12px;
-        color: var(--dim);
-        margin-bottom: 10px;
-      }
-      .spec h3 {
-        margin: 0 0 6px;
-        font-size: 15px;
-        font-weight: 650;
-        color: var(--text);
-      }
-      .spec p {
-        margin: 0;
-        font-size: 13.5px;
-        color: var(--muted);
-        line-height: 1.55;
-      }
-
-      /* Footer */
-      footer {
-        border-top: 1px solid var(--border);
-        padding: 26px 0 48px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        flex-wrap: wrap;
-        font-size: 12.5px;
-        color: var(--dim);
-      }
-      .self-host-tag {
-        font-family: var(--font-mono);
-        color: var(--muted);
-      }
-      .self-host-tag span {
-        color: var(--green);
-      }
-      .foot-links {
-        display: flex;
-        gap: 16px;
-      }
-      .foot-links a:hover {
-        color: var(--text);
-      }
-
-      @media (max-width: 760px) {
-        .hero {
-          padding: 52px 0 44px;
-        }
-        .specs {
-          grid-template-columns: repeat(2, 1fr);
-          gap: 22px;
-        }
-      }
-      @media (max-width: 480px) {
-        .specs {
-          grid-template-columns: 1fr;
-        }
-      }
-    </style>
+    <script>
+      (function () {
+        var saved = null;
+        try {
+          saved = localStorage.getItem("mshare_site_theme");
+        } catch {}
+        var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", saved || (dark ? "dark" : "light"));
+      })();
+    </script>
+    <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <canvas id="gl-canvas" aria-hidden="true"></canvas>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="#top">
+          <img
+            src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
+            alt="mshare"
+          />
+          <span>mshare</span>
+          <span class="ver-pill">v0.3.4</span>
+        </a>
 
-    <header>
-      <a class="brand" href="#">
-        <img
-          src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
-          alt="mshare"
-        />
-        <span>mshare</span>
-        <span class="ver">v0.2.1</span>
-      </a>
-      <div class="nav-r">
-        <a
-          href="https://minorcell.dev/projects/mshare"
-          target="_blank"
-          rel="noopener"
-          data-i18n="navDocs"
-          >Docs</a
-        >
-        <a href="https://minorcell.dev/skills/mshare" target="_blank" rel="noopener">Skill</a>
-        <a href="https://github.com/minorcell/mshare" target="_blank" rel="noopener">GitHub</a>
-        <button class="lang-btn" id="langBtn" type="button">EN</button>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#why" data-i18n="nav_why">Why mshare</a>
+          <a href="#surfaces" data-i18n="nav_surfaces">Surfaces</a>
+          <a href="#security" data-i18n="nav_security">Security</a>
+          <a href="#deploy" data-i18n="nav_deploy">Deploy</a>
+          <a href="#faq" data-i18n="nav_faq">FAQ</a>
+        </nav>
+
+        <div class="header-actions">
+          <button class="btn btn-sm btn-ghost" id="langBtn" type="button">中文</button>
+          <button class="btn btn-sm btn-ghost" id="themeBtn" type="button">Dark</button>
+          <a
+            class="btn btn-sm btn-primary"
+            href="https://github.com/minorcell/mshare"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="nav_github"
+          >
+            GitHub
+          </a>
+        </div>
       </div>
     </header>
 
-    <div class="wrap">
-      <main>
-        <section class="hero">
-          <div class="kicker">
-            <span class="dot"></span>
-            <span>Cloudflare Workers · R2 · KV · MIT</span>
+    <main id="top">
+      <!-- HERO + INTERACTIVE STAGE -->
+      <section class="hero-band">
+        <div class="wrap hero">
+          <div class="eyebrow" data-i18n="eyebrow">
+            MIT Open Source · Runs on your own Cloudflare free tier
           </div>
-          <h1 data-i18n="h1">开源、可自部署的私有静态分享网关。</h1>
-          <p class="lead" data-i18n="lead">
-            基于 Cloudflare Workers + R2 + KV，将任意 HTML、SPA
-            或前端静态产物一键发布到你自己的域名下：默认口令保护、自动过期与防爬虫。
+
+          <h1 data-i18n="hero_h1">Share private HTML &amp; previews in one command.</h1>
+
+          <p class="hero-sub" data-i18n="hero_sub">
+            Turn any local build, interactive prototype, or standalone HTML report into a
+            token-protected, 7-day auto-expiring link under your own domain — no SaaS lock-in, no
+            leftover hosting projects.
           </p>
 
-          <div class="actions">
-            <button class="btn btn-white" id="heroCopy" type="button" data-i18n="cta">
-              复制 AI 一键部署指令
-            </button>
+          <div class="hero-cta">
+            <a class="btn btn-lg btn-primary" href="#deploy" data-i18n="cta_deploy">
+              Deploy in 3 min
+            </a>
             <a
-              class="btn btn-ghost"
+              class="btn btn-lg"
               href="https://github.com/minorcell/mshare"
               target="_blank"
-              rel="noopener"
-              >GitHub →</a
+              rel="noopener noreferrer"
+              data-i18n="cta_github"
             >
+              View on GitHub
+            </a>
           </div>
 
-          <div class="console">
-            <div class="console-bar">
-              <div class="tabs">
-                <button class="tab active" data-tab="ai" data-i18n="tAi">AI 自部署</button>
-                <button class="tab" data-tab="cli" data-i18n="tCli">CLI 安装</button>
-                <button class="tab" data-tab="manage" data-i18n="tManage">生命周期</button>
-              </div>
-              <button class="copy-btn" id="copyConsole" type="button" data-i18n="copy">复制</button>
-            </div>
-            <div class="console-body" id="consoleBody"></div>
+          <div class="hero-proof">
+            <span data-i18n="proof_1">133 tests · 100% coverage</span>
+            <span data-i18n="proof_2">Workers + R2 + KV</span>
+            <span data-i18n="proof_3">CLI · Agent Skill · Admin Portal</span>
           </div>
-        </section>
 
-        <section class="demo-section">
-          <div class="demo-controls">
-            <div class="pill-row" id="modePills">
-              <button class="pill active" data-v="token">token</button>
-              <button class="pill" data-v="password">password</button>
-              <button class="pill" data-v="public">public</button>
-            </div>
-            <div class="pill-row" id="ttlPills">
-              <button class="pill active" data-v="7d">7d</button>
-              <button class="pill" data-v="24h">24h</button>
-              <button class="pill" data-v="never">never</button>
-              <button class="pill" id="spaToggle">--spa</button>
-            </div>
-          </div>
-          <div class="console">
-            <div class="console-bar">
-              <span style="font-family: var(--font-mono); font-size: 12px; color: var(--dim)"
-                >~/demo</span
+          <!-- Interactive Value-First Stage -->
+          <div class="stage-wrap">
+            <div class="stage-controls">
+              <div
+                class="segmented"
+                id="scenarioTabs"
+                role="tablist"
+                aria-label="Use-case scenario"
               >
-              <button class="copy-btn" id="copyDemo" type="button" data-i18n="copy">复制</button>
+                <button type="button" class="active" data-scenario="preview" data-i18n="sc_preview">
+                  Frontend Preview
+                </button>
+                <button type="button" data-scenario="client" data-i18n="sc_client">
+                  Client Demo
+                </button>
+                <button type="button" data-scenario="report" data-i18n="sc_report">
+                  HTML Report
+                </button>
+              </div>
+
+              <div class="segmented" id="visitorTabs" role="tablist" aria-label="Visitor state">
+                <button type="button" class="active" data-state="blocked" data-i18n="st_blocked">
+                  1. Blocked (401)
+                </button>
+                <button type="button" data-state="gate" data-i18n="st_gate">2. Unlock Gate</button>
+                <button type="button" data-state="unlocked" data-i18n="st_unlocked">
+                  3. Unlocked
+                </button>
+              </div>
             </div>
-            <div class="console-body" id="demoBody"></div>
-          </div>
-        </section>
 
-        <section class="specs">
-          <div class="spec">
-            <div class="spec-num">01</div>
-            <h3 data-i18n="s1t">全子资源拦截</h3>
-            <p data-i18n="s1d">未鉴权或过期时，JS / CSS / JSON 一律返回 401 / 410。</p>
-          </div>
-          <div class="spec">
-            <div class="spec-num">02</div>
-            <h3 data-i18n="s2t">按路径隔离</h3>
-            <p data-i18n="s2d">Cookie 严格限定 Path=/&lt;slug&gt;/，跨项目零越权。</p>
-          </div>
-          <div class="spec">
-            <div class="spec-num">03</div>
-            <h3 data-i18n="s3t">原子切流</h3>
-            <p data-i18n="s3d">R2 独立版本目录 + KV 原子切换，更新不闪断。</p>
-          </div>
-          <div class="spec">
-            <div class="spec-num">04</div>
-            <h3 data-i18n="s4t">100% 覆盖率</h3>
-            <p data-i18n="s4d">零运行时依赖，Vitest 全指标 100% 覆盖。</p>
-          </div>
-        </section>
-      </main>
+            <div class="stage-grid">
+              <!-- Left: Terminal -->
+              <div class="window-card terminal-card">
+                <div class="window-bar">
+                  <span>Terminal — mshare CLI</span>
+                  <button class="copy-mini" id="copyStageCmd" type="button" data-i18n="btn_copy">
+                    Copy
+                  </button>
+                </div>
+                <div class="terminal-body">
+                  <div>
+                    <div class="cmd-line">
+                      <span class="cmd-prompt">$</span><span id="stageCmd"></span>
+                    </div>
+                    <div class="term-out" id="stageOut"></div>
+                  </div>
+                  <div class="term-footer">
+                    <span id="stageCaption"></span>
+                    <span>R2 immutable rev · KV atomic swap</span>
+                  </div>
+                </div>
+              </div>
 
-      <footer>
-        <div class="self-host-tag">
-          <span>●</span> hosted on mshare · <code>--public --ttl never</code>
+              <!-- Right: Visitor Browser -->
+              <div class="window-card browser-card">
+                <div class="window-bar">
+                  <div class="url-bar" id="stageUrlBar"></div>
+                  <span class="ver-pill" id="stageModePill">token</span>
+                </div>
+                <div class="browser-body" id="stageBrowserBody"></div>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="foot-links">
-          <a href="https://github.com/minorcell/mshare" target="_blank" rel="noopener">GitHub</a>
-          <a href="https://www.npmjs.com/package/@minorcell/mshare" target="_blank" rel="noopener"
-            >npm</a
-          >
-          <a href="https://minorcell.dev/projects/mshare" target="_blank" rel="noopener"
-            >minorcell.dev</a
-          >
+      </section>
+
+      <!-- WHY MSHARE: COMPARISON -->
+      <section class="section" id="why">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="why_kicker">Why mshare</div>
+            <h2 data-i18n="why_h2">Built for the awkward middle ground of temporary previews.</h2>
+            <p data-i18n="why_p">
+              Most static hosts are built for permanent public sites. Sending raw files breaks
+              everything. mshare fills the gap with zero per-preview project clutter.
+            </p>
+          </div>
+
+          <div class="compare-card">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th data-i18n="cmp_col_cap">Capability</th>
+                  <th data-i18n="cmp_col_zip">.html / .zip in chat</th>
+                  <th data-i18n="cmp_col_pages">Vercel / CF Pages</th>
+                  <th data-i18n="cmp_col_saas">3rd-party drop SaaS</th>
+                  <th class="col-mshare">mshare</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-i18n="cmp_r1">Relative JS/CSS &amp; SPA routing</td>
+                  <td class="tag-no" data-i18n="cmp_r1_zip">Broken locally</td>
+                  <td class="tag-yes" data-i18n="cmp_yes">Yes</td>
+                  <td class="tag-yes" data-i18n="cmp_yes">Yes</td>
+                  <td class="col-mshare tag-yes" data-i18n="cmp_r1_m">Yes (single Worker)</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp_r2">Private by default (all subresources)</td>
+                  <td class="tag-no" data-i18n="cmp_na">N/A</td>
+                  <td class="tag-no" data-i18n="cmp_r2_p">Public by default</td>
+                  <td class="tag-no" data-i18n="cmp_r2_s">Paid / varies</td>
+                  <td class="col-mshare tag-yes" data-i18n="cmp_r2_m">
+                    Default token + 401 all files
+                  </td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp_r3">Auto-expiry &amp; R2 cleanup</td>
+                  <td class="tag-no" data-i18n="cmp_no">No</td>
+                  <td class="tag-no" data-i18n="cmp_r3_p">Manual teardown</td>
+                  <td class="tag-no" data-i18n="cmp_r3_s">Account limits</td>
+                  <td class="col-mshare tag-yes" data-i18n="cmp_r3_m">7d TTL + daily Cron sweep</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp_r4">Full data ownership</td>
+                  <td class="tag-yes" data-i18n="cmp_yes">Yes</td>
+                  <td class="tag-no" data-i18n="cmp_r4_p">Platform project</td>
+                  <td class="tag-no" data-i18n="cmp_r4_s">Vendor servers</td>
+                  <td class="col-mshare tag-yes" data-i18n="cmp_r4_m">
+                    100% your Cloudflare account
+                  </td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp_r5">Zero per-preview setup</td>
+                  <td class="tag-yes" data-i18n="cmp_yes">Yes</td>
+                  <td class="tag-no" data-i18n="cmp_r5_p">New repo / project</td>
+                  <td class="tag-yes" data-i18n="cmp_yes">Yes</td>
+                  <td class="col-mshare tag-yes" data-i18n="cmp_r5_m">
+                    1 command → /&lt;slug&gt;/
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
-      </footer>
-    </div>
+      </section>
 
-    <!-- Native WebGL2/WebGL1 Silk Fluid Light Shader (Zero dependencies) -->
-    <script>
-      (function initWebGL() {
-        const canvas = document.getElementById("gl-canvas");
-        const gl = canvas.getContext("webgl", {
-          alpha: false,
-          antialias: false,
-          powerPreference: "low-power",
-        });
-        if (!gl) return;
+      <!-- THREE SURFACES -->
+      <section class="section section-alt" id="surfaces">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="surf_kicker">Works where you work</div>
+            <h2 data-i18n="surf_h2">Three interfaces on top of one Cloudflare Worker.</h2>
+            <p data-i18n="surf_p">
+              Publish from your terminal, delegate deployment to your coding agent, or manage live
+              links from a clean web dashboard.
+            </p>
+          </div>
 
-        const vs = `
-        attribute vec2 p;
-        void main() { gl_Position = vec4(p, 0.0, 1.0); }
-      `;
+          <div class="grid-3">
+            <article class="feature-card">
+              <span class="card-label">01 / CLI</span>
+              <h3 data-i18n="surf_cli_t">Terminal CLI</h3>
+              <p data-i18n="surf_cli_p">
+                Deploy directories or single HTML files, inspect status, rotate compromised tokens,
+                extend TTL, or prune expired previews from any script or CI pipeline.
+              </p>
+              <div class="code-snippet">npx @minorcell/mshare deploy ./dist --slug demo</div>
+            </article>
 
-        const fs = `
-        precision mediump float;
-        uniform vec2 u_res;
-        uniform float u_time;
-        uniform vec2 u_mouse;
+            <article class="feature-card">
+              <span class="card-label">02 / Agent Skill</span>
+              <h3 data-i18n="surf_ai_t">AI Agent Skill</h3>
+              <p data-i18n="surf_ai_p">
+                Install one skill in Claude Code, Cursor, Codex, or Antigravity. Your agent
+                provisions KV &amp; R2, generates secrets, deploys the Worker, and publishes builds.
+              </p>
+              <div class="code-snippet">npx skills add minorcell/skills --skill mshare</div>
+            </article>
 
-        // Smooth value noise
-        float hash(vec2 p) {
-          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-        }
-        float noise(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          vec2 u = f * f * (3.0 - 2.0 * f);
-          return mix(
-            mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-            u.y
-          );
-        }
-        float fbm(vec2 p) {
-          float v = 0.0;
-          float a = 0.5;
-          mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-          for (int i = 0; i < 4; i++) {
-            v += a * noise(p);
-            p = rot * p * 2.02 + vec2(1.7, 9.2);
-            a *= 0.5;
-          }
-          return v;
-        }
+            <article class="feature-card">
+              <span class="card-label">03 / Web UI</span>
+              <h3 data-i18n="surf_ui_t">Admin Portal</h3>
+              <p data-i18n="surf_ui_p">
+                Clean Light/Dark dashboard with KPI overview, search &amp; status filters, one-click
+                link copy, token rotation, and manual R2 cleanup — optionally isolated on its own
+                <code>ADMIN_HOST</code>.
+              </p>
+              <div class="code-snippet">https://admin.share.yourdomain.com/</div>
+            </article>
+          </div>
+        </div>
+      </section>
 
-        void main() {
-          vec2 uv = gl_FragCoord.xy / u_res.xy;
-          vec2 p = (gl_FragCoord.xy - 0.5 * u_res.xy) / min(u_res.x, u_res.y);
+      <!-- SECURITY & ARCHITECTURE -->
+      <section class="section" id="security">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="sec_kicker">Built for skeptics</div>
+            <h2 data-i18n="sec_h2">Hardened defaults, honest engineering trade-offs.</h2>
+            <p data-i18n="sec_p">
+              Every security boundary and storage choice is audited, documented, and backed by
+              automated tests.
+            </p>
+          </div>
 
-          // Subtle mouse parallax
-          vec2 m = (u_mouse - 0.5) * 0.16;
-          float t = u_time * 0.12;
+          <div class="grid-2">
+            <article class="feature-card">
+              <span class="card-label">Subresource Gating</span>
+              <h3 data-i18n="sec_1_t">Full subresource blocking &amp; no-store cache</h3>
+              <p data-i18n="sec_1_p">
+                Unauthenticated, revoked, or expired shares return 401/410 for every file —
+                including JS bundles, JSON data, and images. Protected responses send
+                <code>Cache-Control: private, no-store</code> and <code>noindex, nofollow</code>.
+              </p>
+            </article>
 
-          // Domain-warped silk flow
-          vec2 q = vec2(fbm(p * 1.35 + vec2(t, -t * 0.6)), fbm(p * 1.35 + vec2(-t * 0.5, t * 0.8)));
-          float f = fbm(p * 1.6 + 1.8 * q + m + vec2(t * 0.4, 0.0));
+            <article class="feature-card">
+              <span class="card-label">Origin Isolation</span>
+              <h3 data-i18n="sec_2_t">HttpOnly Admin sessions + optional ADMIN_HOST</h3>
+              <p data-i18n="sec_2_p">
+                Admin Portal uses HMAC-SHA256 signed <code>HttpOnly; SameSite=Strict</code> cookies
+                with CSRF origin checks (zero tokens in <code>sessionStorage</code>). Set
+                <code>ADMIN_HOST</code> to isolate Admin Portal/API onto a separate browser origin.
+              </p>
+            </article>
 
-          // Restrained obsidian + deep slate-indigo + whisper of emerald horizon
-          vec3 col = vec3(0.020, 0.024, 0.032);
-          float topMask = smoothstep(0.05, 0.95, uv.y);
-          float ribbon = smoothstep(0.35, 0.85, f) * topMask;
-          float highlight = smoothstep(0.62, 0.92, f) * smoothstep(0.25, 1.0, uv.y);
+            <article class="feature-card">
+              <span class="card-label">Atomic Releases</span>
+              <h3 data-i18n="sec_3_t">Immutable R2 prefixes &amp; automated Cron cleanup</h3>
+              <p data-i18n="sec_3_p">
+                Each deploy writes to a fresh <code>releases/&lt;slug&gt;/&lt;rev&gt;/</code> prefix
+                and flips KV atomically. Visit counters run non-blocking in
+                <code>ctx.waitUntil</code> on separate KV keys; a daily Cron sweeps expired shares
+                and stale orphan uploads.
+              </p>
+            </article>
 
-          col += vec3(0.055, 0.105, 0.210) * ribbon * 0.72;
-          col += vec3(0.025, 0.145, 0.125) * highlight * 0.42;
+            <article class="feature-card">
+              <span class="card-label">Verified CI</span>
+              <h3 data-i18n="sec_4_t">100% coverage + real Miniflare &amp; npm pack E2E</h3>
+              <p data-i18n="sec_4_p">
+                Every PR runs 133 unit tests (100% line/branch/function coverage), an isolated
+                <code>npm pack</code> Node ESM smoke test, and full CLI-to-Miniflare lifecycle E2E
+                including route-stratified rate limits and dual-origin isolation.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
 
-          // Ultra-fine film grain to eliminate color banding
-          float grain = (hash(gl_FragCoord.xy + fract(u_time)) - 0.5) * 0.012;
-          gl_FragColor = vec4(col + grain, 1.0);
-        }
-      `;
+      <!-- DEPLOY IN 3 MINUTES -->
+      <section class="section section-alt" id="deploy">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="dep_kicker">Zero-friction self-hosting</div>
+            <h2 data-i18n="dep_h2">Deploy to your own Cloudflare account in ~3 minutes.</h2>
+            <p data-i18n="dep_p">
+              No servers to patch, no monthly SaaS bill. Everything — Worker code, R2 bucket, KV
+              metadata, and encryption secrets — stays in your account.
+            </p>
+          </div>
 
-        function compile(type, src) {
-          const s = gl.createShader(type);
-          gl.shaderSource(s, src);
-          gl.compileShader(s);
-          return s;
-        }
+          <div class="deploy-box">
+            <div class="deploy-head">
+              <div class="segmented" id="deployTabs" role="tablist">
+                <button type="button" class="active" data-deploy="ai" data-i18n="dep_tab_ai">
+                  Deploy with AI Agent (Recommended)
+                </button>
+                <button type="button" data-deploy="manual" data-i18n="dep_tab_manual">
+                  Manual Wrangler CLI
+                </button>
+              </div>
+              <button
+                class="btn btn-sm btn-primary"
+                id="copyDeployBtn"
+                type="button"
+                data-i18n="btn_copy_deploy"
+              >
+                Copy instructions
+              </button>
+            </div>
 
-        const prog = gl.createProgram();
-        gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
-        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
-        gl.linkProgram(prog);
-        gl.useProgram(prog);
+            <div class="deploy-body">
+              <div id="deploy-ai">
+                <p class="deploy-note" data-i18n="dep_ai_note">
+                  Paste this prompt into Claude Code, Cursor, Codex, or Antigravity. Your agent will
+                  install the mshare skill, provision KV &amp; R2, deploy the Worker, and verify
+                  your local CLI login.
+                </p>
+                <pre class="prompt-pre" id="aiPromptText">
+Please read https://minorcell.dev/skills.md to install the `mshare` skill first,
+then follow its self-hosting steps to deploy minorcell/mshare to my own Cloudflare account and verify the local mshare CLI login.</pre>
+              </div>
 
-        const buf = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-        gl.bufferData(
-          gl.ARRAY_BUFFER,
-          new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-          gl.STATIC_DRAW,
-        );
-        const loc = gl.getAttribLocation(prog, "p");
-        gl.enableVertexAttribArray(loc);
-        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+              <div id="deploy-manual" class="hidden">
+                <p class="deploy-note" data-i18n="dep_manual_note">
+                  Prerequisites: Cloudflare account with R2 enabled, Node.js 20+, and Wrangler
+                  signed in (<code>wrangler login</code>).
+                </p>
+                <pre class="prompt-pre" id="manualCmdText">
+git clone https://github.com/minorcell/mshare.git &amp;&amp; cd mshare
+pnpm install
+wrangler kv namespace create SHARES_KV
+wrangler r2 bucket create mshare-assets
+cp wrangler.example.jsonc wrangler.jsonc   # fill domain &amp; KV id
+wrangler secret put ADMIN_TOKEN
+wrangler secret put ADMIN_SECRET
+pnpm deploy:worker</pre>
+              </div>
 
-        const uRes = gl.getUniformLocation(prog, "u_res");
-        const uTime = gl.getUniformLocation(prog, "u_time");
-        const uMouse = gl.getUniformLocation(prog, "u_mouse");
+              <div class="deploy-actions">
+                <span data-i18n="dep_foot">
+                  Fits comfortably within Cloudflare Workers, R2, and KV free tiers for personal
+                  &amp; team previews.
+                </span>
+                <a
+                  href="https://minorcell.dev/skills/mshare"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="dep_skill_link"
+                >
+                  Read full Agent Skill docs →
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-        let mx = 0.5,
-          my = 0.5,
-          tx = 0.5,
-          ty = 0.5;
-        window.addEventListener(
-          "pointermove",
-          (e) => {
-            tx = e.clientX / window.innerWidth;
-            ty = 1.0 - e.clientY / window.innerHeight;
-          },
-          { passive: true },
-        );
+      <!-- FAQ -->
+      <section class="section" id="faq">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-kicker">FAQ</div>
+            <h2 data-i18n="faq_h2">Common questions from developers.</h2>
+          </div>
 
-        function resize() {
-          const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-          canvas.width = Math.floor(window.innerWidth * dpr);
-          canvas.height = Math.floor(window.innerHeight * dpr);
-          gl.viewport(0, 0, canvas.width, canvas.height);
-        }
-        resize();
-        window.addEventListener("resize", resize);
+          <div class="faq-list" id="faqList">
+            <div class="faq-item open">
+              <button class="faq-q" type="button">
+                <span data-i18n="faq_1_q"
+                  >Why not just use Cloudflare Pages + Cloudflare Access?</span
+                >
+                <span class="plus">−</span>
+              </button>
+              <div class="faq-a" data-i18n="faq_1_a">
+                Cloudflare Pages creates a separate project per repo/site, defaults to public URLs,
+                and requires configuring Access policies and email OTP for recipients. mshare runs
+                as a single Worker routing unlimited temporary <code>/&lt;slug&gt;/</code> previews
+                from one CLI command, with per-slug tokens and automatic 7-day expiry out of the
+                box.
+              </div>
+            </div>
 
-        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const start = performance.now();
+            <div class="faq-item">
+              <button class="faq-q" type="button">
+                <span data-i18n="faq_2_q"
+                  >What happens to R2 files after a share expires or gets overwritten?</span
+                >
+                <span class="plus">+</span>
+              </button>
+              <div class="faq-a" data-i18n="faq_2_a">
+                Expired shares immediately return 410 and remain recoverable during a 7-day grace
+                period. After that, the built-in daily Cron Trigger (03:00 UTC) and
+                <code>POST /api/cleanup</code> automatically delete expired R2 prefixes, superseded
+                revisions, and orphaned uploads older than 24 hours.
+              </div>
+            </div>
 
-        function frame(now) {
-          mx += (tx - mx) * 0.05;
-          my += (ty - my) * 0.05;
-          gl.uniform2f(uRes, canvas.width, canvas.height);
-          gl.uniform1f(uTime, reduced ? 4.0 : (now - start) * 0.001);
-          gl.uniform2f(uMouse, mx, my);
-          gl.drawArrays(gl.TRIANGLES, 0, 6);
-          if (!reduced) requestAnimationFrame(frame);
-        }
-        requestAnimationFrame(frame);
-      })();
-    </script>
+            <div class="faq-item">
+              <button class="faq-q" type="button">
+                <span data-i18n="faq_3_q">Can I host untrusted third-party HTML/JS on mshare?</span>
+                <span class="plus">+</span>
+              </button>
+              <div class="faq-a" data-i18n="faq_3_a">
+                mshare is designed for trusted personal and team artifacts (frontend builds, client
+                demos, internal reports). Setting <code>ADMIN_HOST</code> isolates the Admin
+                Portal/API onto its own browser origin, while shares under the share domain still
+                share one origin by design.
+              </div>
+            </div>
 
-    <script>
-      const COPY = {
-        zh: {
-          langBtn: "EN",
-          navDocs: "文档",
-          h1: "开源、可自部署的私有静态分享网关。",
-          lead: "基于 Cloudflare Workers + R2 + KV，将任意 HTML、SPA 或前端静态产物一键发布到你自己的域名下：默认口令保护、自动过期与防爬虫。",
-          cta: "复制 AI 一键部署指令",
-          tAi: "AI 自部署",
-          tCli: "CLI 安装",
-          tManage: "生命周期",
-          copy: "复制",
-          copied: "✓ 已复制",
-          s1t: "全子资源拦截",
-          s1d: "未鉴权或过期时，JS / CSS / JSON 一律返回 401 / 410。",
-          s2t: "按路径隔离",
-          s2d: "Cookie 严格限定 Path=/<slug>/，跨项目零越权。",
-          s3t: "原子切流",
-          s3d: "R2 独立版本目录 + KV 原子切换，更新不闪断。",
-          s4t: "100% 覆盖率",
-          s4d: "零运行时依赖，Vitest 全指标 100% 覆盖。",
-          tabs: {
-            ai: "请先阅读 https://minorcell.dev/skills.md 安装 mshare skill，\n然后按照其中的自部署步骤，帮我将 minorcell/mshare 部署到我自己的 Cloudflare 账号中，并完成本地 mshare CLI 登录验收。",
-            cli: "npm install -g @minorcell/mshare\nmshare login --url https://share.example.com --token <ADMIN_TOKEN>\nmshare deploy ./dist --slug demo",
-            manage:
-              "mshare info demo                  # 查看访问次数、口令与版本\nmshare rotate demo                # 滚动口令（--all 批量滚动）\nmshare prune --dry-run            # 清理全部已过期分享项",
-          },
-        },
-        en: {
-          langBtn: "中文",
-          navDocs: "Docs",
-          h1: "Open-source, self-hosted private static sharing gateway.",
-          lead: "Powered by Cloudflare Workers + R2 + KV. Publish any HTML file, SPA, or static build under your own domain — token-protected, auto-expiring, and crawler-proof by default.",
-          cta: "Copy AI Self-Host Prompt",
-          tAi: "Deploy with AI",
-          tCli: "CLI Setup",
-          tManage: "Lifecycle",
-          copy: "Copy",
-          copied: "✓ Copied",
-          s1t: "Subresource Blocking",
-          s1d: "Unauthenticated or expired requests return 401 / 410 across every asset.",
-          s2t: "Per-Slug Isolation",
-          s2d: "HttpOnly cookies strictly scoped to Path=/<slug>/.",
-          s3t: "Atomic Swaps",
-          s3d: "Immutable R2 version prefixes with atomic KV pointer switches.",
-          s4t: "100% Coverage",
-          s4d: "Zero runtime deps. 100% Vitest coverage across every file.",
-          tabs: {
-            ai: "Please read https://minorcell.dev/skills.md to install the `mshare` skill first,\nthen follow its self-hosting steps to deploy minorcell/mshare to my own Cloudflare account and verify the local mshare CLI login.",
-            cli: "npm install -g @minorcell/mshare\nmshare login --url https://share.example.com --token <ADMIN_TOKEN>\nmshare deploy ./dist --slug demo",
-            manage:
-              "mshare info demo                  # Inspect visits, token & revision\nmshare rotate demo                # Rotate token (--all for batch)\nmshare prune --dry-run            # Clean up expired shares",
-          },
-        },
-      };
+            <div class="faq-item">
+              <button class="faq-q" type="button">
+                <span data-i18n="faq_4_q">How much does it cost to self-host?</span>
+                <span class="plus">+</span>
+              </button>
+              <div class="faq-a" data-i18n="faq_4_a">
+                Zero monthly fee for typical personal or small-team usage. mshare fits comfortably
+                inside Cloudflare's free tiers for Workers (100k req/day), R2 (10 GB storage, zero
+                egress fees), and KV.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
 
-      let lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
-      let tab = "ai";
-      const state = { mode: "token", ttl: "7d", spa: false };
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div>
+          <strong>mshare</strong> ·
+          <span data-i18n="foot_note">MIT Open Source · This page itself is hosted on mshare.</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/minorcell/mshare" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+          <a
+            href="https://www.npmjs.com/package/@minorcell/mshare"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            npm
+          </a>
+          <a href="https://minorcell.dev/projects/mshare" target="_blank" rel="noopener noreferrer">
+            Project Page
+          </a>
+          <a href="https://minorcell.dev/skills/mshare" target="_blank" rel="noopener noreferrer">
+            Agent Skill
+          </a>
+        </div>
+      </div>
+    </footer>
 
-      async function doCopy(text, btn, resetLabel) {
-        await navigator.clipboard.writeText(text);
-        btn.textContent = COPY[lang].copied;
-        btn.classList.add("ok");
-        setTimeout(() => {
-          btn.textContent = resetLabel;
-          btn.classList.remove("ok");
-        }, 1600);
-      }
-
-      function getDemoCmd() {
-        const p = ["mshare deploy ./dist --slug demo"];
-        if (state.mode === "public") p.push("--public");
-        else if (state.mode === "password") p.push("--mode password");
-        if (state.ttl !== "7d") p.push(`--ttl ${state.ttl}`);
-        if (state.spa) p.push("--spa");
-        return p.join(" ");
-      }
-
-      function renderDemo() {
-        const cmd = getDemoCmd();
-        const base = "https://share.minorcell.dev/demo/";
-        const url = state.mode === "token" ? `${base}?token=k9X2mP7qR4vL` : base;
-        const lines = [
-          `<span class="c-g">$</span> ${cmd}`,
-          `<span class="c-d">URL     </span><span class="c-b">${url}</span>`,
-        ];
-        if (state.mode === "password") {
-          lines.push(`<span class="c-d">Token   </span><span class="c-a">k9X2mP7qR4vL</span>`);
-        }
-        lines.push(
-          `<span class="c-d">Expires </span>${state.ttl === "never" ? "never" : state.ttl + " → HTTP 410"}`,
-        );
-        document.getElementById("demoBody").innerHTML = lines.join("\n");
-      }
-
-      function render() {
-        const t = COPY[lang];
-        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
-        document.getElementById("langBtn").textContent = t.langBtn;
-        document.querySelectorAll("[data-i18n]").forEach((el) => {
-          const k = el.getAttribute("data-i18n");
-          if (t[k]) el.textContent = t[k];
-        });
-        document.getElementById("consoleBody").textContent = t.tabs[tab];
-        renderDemo();
-      }
-
-      document.getElementById("langBtn").onclick = () => {
-        lang = lang === "zh" ? "en" : "zh";
-        render();
-      };
-      document.querySelectorAll(".tab").forEach((b) => {
-        b.onclick = () => {
-          document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
-          b.classList.add("active");
-          tab = b.dataset.tab;
-          render();
-        };
-      });
-      document.getElementById("copyConsole").onclick = (e) =>
-        doCopy(COPY[lang].tabs[tab], e.currentTarget, COPY[lang].copy);
-      document.getElementById("heroCopy").onclick = (e) =>
-        doCopy(COPY[lang].tabs.ai, e.currentTarget, COPY[lang].cta);
-      document.getElementById("copyDemo").onclick = (e) =>
-        doCopy(getDemoCmd(), e.currentTarget, COPY[lang].copy);
-
-      document.querySelectorAll("#modePills .pill").forEach((b) => {
-        b.onclick = () => {
-          document
-            .querySelectorAll("#modePills .pill")
-            .forEach((x) => x.classList.remove("active"));
-          b.classList.add("active");
-          state.mode = b.dataset.v;
-          renderDemo();
-        };
-      });
-      document.querySelectorAll("#ttlPills .pill[data-v]").forEach((b) => {
-        b.onclick = () => {
-          document
-            .querySelectorAll("#ttlPills .pill[data-v]")
-            .forEach((x) => x.classList.remove("active"));
-          b.classList.add("active");
-          state.ttl = b.dataset.v;
-          renderDemo();
-        };
-      });
-      document.getElementById("spaToggle").onclick = (e) => {
-        state.spa = !state.spa;
-        e.currentTarget.classList.toggle("active", state.spa);
-        renderDemo();
-      };
-
-      render();
-    </script>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script defer src="./app.js"></script>
   </body>
 </html>
