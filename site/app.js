@@ -1,169 +1,154 @@
 (function () {
   const SCENARIOS = {
-    preview: {
-      slug: "checkout-v2",
-      mode: "token",
-      ttl: "7d",
-      token: "a8f3c91d4e7b20f6",
-      cmd: "mshare deploy ./dist --slug checkout-v2 --spa --ttl 7d",
-      files: 18,
-      rev: "rev_01jf9a",
-      captionEn: "SPA fallback enabled · 18 files uploaded atomically",
-      captionZh: "已开启 SPA 回退 · 18 个文件原子切流上线",
-      subAsset: "/checkout-v2/assets/app.a1b2c3d4.js",
-      titleEn: "Checkout Redesign v2 (PR #418)",
-      titleZh: "结账页改版 v2（PR #418）",
+    prototype: {
+      slug: "new-homepage",
+      mode: "link + password",
+      ttl: "7 days",
+      token: "team-preview-01",
+      cmd: "mshare deploy ./dist --slug new-homepage",
+      files: 14,
+      captionEn: "Share a local website or AI prototype with teammates",
+      captionZh: "刚做完的网页或 AI 原型，10 秒发给同事看",
+      titleEn: "New Homepage Prototype",
+      titleZh: "新版首页交互原型",
+      descEn: "Interactive build with working links, styles, and mobile view.",
+      descZh: "样式、交互与手机端预览全部正常，不用发压缩包。",
       metrics: [
-        { k: "Bundle", v: "142 KB" },
-        { k: "TTL", v: "7 days" },
-        { k: "Mode", v: "token" },
+        { k: "Files", v: "14" },
+        { k: "Expires", v: "7 days" },
+        { k: "Access", v: "Private" },
       ],
     },
     client: {
-      slug: "acme-pitch",
+      slug: "acme-proposal",
       mode: "password",
-      ttl: "14d",
-      token: "acme-q4-review",
-      cmd: "mshare deploy ./prototype --slug acme-pitch --mode password --ttl 14d",
+      ttl: "14 days",
+      token: "acme-review",
+      cmd: "mshare deploy ./demo --slug acme-proposal --mode password --ttl 14d",
       files: 9,
-      rev: "rev_01jf84",
-      captionEn: "Password gate required · no token leaked in URL",
-      captionZh: "纯口令门禁 · URL 不携带明文口令",
-      subAsset: "/acme-pitch/assets/deck.9f12c0a1.js",
-      titleEn: "Acme Corp — Interactive Pitch Prototype",
-      titleZh: "Acme Corp — 交互式方案原型",
+      captionEn: "Send a client demo under your own domain with a simple password",
+      captionZh: "用你自己的域名发客户方案演示，设个简单密码",
+      titleEn: "Acme Corp — Q4 Interactive Pitch",
+      titleZh: "Acme Corp — Q4 交互式方案演示",
+      descEn: "Clean link under your own brand. Expires automatically after review.",
+      descZh: "专属品牌域名链接，评审结束自动失效，不用手动清理。",
       metrics: [
-        { k: "Screens", v: "12" },
-        { k: "TTL", v: "14 days" },
-        { k: "Mode", v: "password" },
+        { k: "Pages", v: "9" },
+        { k: "Expires", v: "14 days" },
+        { k: "Access", v: "Password" },
       ],
     },
     report: {
-      slug: "perf-audit",
-      mode: "token",
-      ttl: "7d",
-      token: "f4109e22c8ab7130",
-      cmd: "mshare deploy ./lighthouse-report.html --slug perf-audit",
+      slug: "q4-report",
+      mode: "link + password",
+      ttl: "7 days",
+      token: "report-2026",
+      cmd: "mshare deploy ./q4-report.html --slug q4-report",
       files: 1,
-      rev: "rev_01jf7c",
-      captionEn: "Single HTML file · crawler-proof & no-store headers",
-      captionZh: "单文件 HTML 直发 · 防爬虫与禁止浏览器缓存",
-      subAsset: "/perf-audit/index.html",
-      titleEn: "Q4 Core Web Vitals Audit Report",
-      titleZh: "Q4 Core Web Vitals 性能审计报告",
+      captionEn: "Drop a single HTML report — hidden from search engines",
+      captionZh: "单个 HTML 报告直接发链接，不会被搜索引擎搜到",
+      titleEn: "Q4 Growth & Traffic Report",
+      titleZh: "Q4 增长与流量分析报告",
+      descEn: "Standalone HTML report kept private inside your own account.",
+      descZh: "独立 HTML 报告，文件留在自己账号，不经第三方网盘。",
       metrics: [
-        { k: "LCP", v: "1.1s" },
-        { k: "CLS", v: "0.01" },
-        { k: "TTL", v: "7 days" },
+        { k: "File", v: "1 HTML" },
+        { k: "Expires", v: "7 days" },
+        { k: "Search", v: "Hidden" },
       ],
     },
   };
 
   const I18N_ZH = {
-    nav_why: "为什么用 mshare",
-    nav_surfaces: "三种入口",
-    nav_security: "安全机制",
-    nav_deploy: "3 分钟部署",
+    nav_scenarios: "使用场景",
+    nav_steps: "怎么用",
+    nav_why: "为什么省心",
+    nav_start: "3 分钟开始",
     nav_faq: "常见问题",
-    nav_github: "GitHub",
-    eyebrow: "MIT 开源 · 运行在你自己的 Cloudflare 免费额度内",
-    hero_h1: "一行命令，私密分享任意 HTML 与前端预览。",
+    eyebrow: "免费开源 · 不用管服务器 · 支持 Cursor 与 Claude Code",
+    hero_h1: "做了个网页？10 秒变成带密码的私密链接。",
     hero_sub:
-      "把本地构建产物、交互原型或独立 HTML 报告，变成你自定义域名下默认口令保护、7 天自动过期的受控链接——数据留在自己账号，不留一堆临时托管项目。",
-    cta_deploy: "3 分钟自部署",
+      "给客户看原型、给同事发预览、发私密 HTML 报告——不用打压缩包、不用建一堆临时托管项目、不用交月费，链接到期自动失效。",
+    cta_start: "让 AI 3 分钟帮你搭好",
     cta_github: "查看 GitHub",
-    proof_1: "133 项测试 · 100% 覆盖率",
-    proof_2: "Workers + R2 + KV",
-    proof_3: "CLI · Agent Skill · 管理后台",
-    sc_preview: "前端预览",
-    sc_client: "客户 Demo",
-    sc_report: "HTML 报告",
-    st_blocked: "1. 未认证拦截 (401)",
-    st_gate: "2. 口令解锁页",
-    st_unlocked: "3. 解锁预览",
+    sc_proto: "给同事看原型",
+    sc_client: "给客户发 Demo",
+    sc_report: "发私密报告",
+    st_locked: "1. 默认锁定",
+    st_gate: "2. 输入密码",
+    st_open: "3. 打开页面",
+    stage_left_title: "你只需发一个文件或文件夹",
+    stage_left_foot: "几秒钟就绪",
     btn_copy: "复制",
-    why_kicker: "为什么做 mshare",
-    why_h2: "专为“临时、私密、随时可撤回”的静态预览而生。",
-    why_p:
-      "传统静态托管面向长期公开站点，直接发压缩包又会破坏相对资源与路由。mshare 用单个 Worker 填补中间空白。",
-    cmp_col_cap: "能力对比",
-    cmp_col_zip: "群里发 .html / .zip",
-    cmp_col_pages: "Vercel / CF Pages",
-    cmp_col_saas: "第三方托管工具",
-    cmp_r1: "相对 JS/CSS 资源与 SPA 路由",
-    cmp_r1_zip: "本地打开常错位",
-    cmp_yes: "支持",
-    cmp_no: "不支持",
-    cmp_na: "不适用",
-    cmp_r1_m: "支持（单 Worker 托管）",
-    cmp_r2: "默认私密（全子资源拦截）",
-    cmp_r2_p: "默认公开",
-    cmp_r2_s: "付费或能力不一",
-    cmp_r2_m: "默认口令 + 全子资源 401",
-    cmp_r3: "自动过期与 R2 空间回收",
-    cmp_r3_p: "需手动删除项目",
-    cmp_r3_s: "受账号配额限制",
-    cmp_r3_m: "默认 7 天过期 + 每日 Cron 清理",
-    cmp_r4: "完整数据归属权",
-    cmp_r4_p: "绑定平台项目",
-    cmp_r4_s: "文件存于第三方服务器",
-    cmp_r4_m: "100% 运行在自己的 Cloudflare 账号",
-    cmp_r5: "零项目建站成本",
-    cmp_r5_p: "每次需新建仓库/项目",
-    cmp_r5_m: "一行命令直出 /<slug>/",
-    surf_kicker: "多端入口",
-    surf_h2: "一个 Cloudflare Worker，三种顺手用法。",
-    surf_p: "终端一行发布、交给 AI 编程助手自动部署与发版，或在全新英文管理后台里集中管理。",
-    surf_cli_t: "终端 CLI",
-    surf_cli_p: "发布目录或单文件 HTML，随时查状态、轮换口令、续期、下线或接入 CI 自动化预览。",
-    surf_ai_t: "AI Agent Skill",
-    surf_ai_p:
-      "在 Claude Code、Cursor、Codex 或 Antigravity 安装一次 Skill，AI 自动建 KV/R2、配密钥、部署 Worker 并发布构建产物。",
-    surf_ui_t: "管理后台 Portal",
-    surf_ui_p:
-      "干净的明暗双色仪表盘：KPI 概览、搜索筛选、一键复制链接、轮换口令与手动触发 R2 清理，支持独立 ADMIN_HOST 隔离。",
-    sec_kicker: "面向务实开发者",
-    sec_h2: "默认加固，坦诚写清每一处工程取舍。",
-    sec_p: "每一项安全边界与存储策略均经过严格审查，并由自动化单元测试与真实 Miniflare E2E 锁定。",
-    sec_1_t: "全子资源拦截与禁止缓存",
-    sec_1_p:
-      "未认证、已撤销或已过期的分享项，包括 JS、JSON 与图片在内的全部文件一律返回 401/410；受保护响应附带 Cache-Control: private, no-store 与 noindex。",
-    sec_2_t: "HttpOnly 后台会话 + 可选独立 ADMIN_HOST",
-    sec_2_p:
-      "管理后台使用 HMAC-SHA256 签名的 HttpOnly; SameSite=Strict Cookie 与同源 CSRF 校验（零 sessionStorage 存储）；配置 ADMIN_HOST 可在浏览器 Origin 层彻底隔离后台与分享页。",
-    sec_3_t: "不可变 R2 版本前缀 + 每日 Cron 清理",
-    sec_3_p:
-      "每次发布写入独立 releases/<slug>/<rev>/ 前缀并原子切换 KV；访问计数通过 ctx.waitUntil 写入独立 key 不阻塞页面；每日定时清理超宽限期过期分享与孤儿文件。",
-    sec_4_t: "100% 覆盖率 + 真实 Miniflare 与 npm pack E2E",
-    sec_4_p:
-      "每次 PR 自动跑 133 项单测（100% 覆盖率）、隔离 npm pack 原生 Node ESM 冒烟测试，以及真实编译 CLI 对接 Miniflare 的完整生命周期与双域名隔离 E2E。",
-    dep_kicker: "零运维自部署",
-    dep_h2: "约 3 分钟部署到你自己的 Cloudflare 账号。",
-    dep_p:
-      "无需维护服务器、无月度 SaaS 账单，Worker 代码、R2 文件、KV 元数据与密钥全部掌握在你手里。",
-    dep_tab_ai: "用 AI Agent 一键部署（推荐）",
-    dep_tab_manual: "手动 Wrangler CLI 部署",
-    btn_copy_deploy: "复制步骤",
+    uc_kicker: "常见场景",
+    uc_h2: "告别发压缩包，也告别满地忘删的临时演示站。",
+    uc_p: "只要你手头有个本地网页，只想让几个人看几天，mshare 就是最省事的办法。",
+    uc_1_l: "AI 与设计原型",
+    uc_1_t: "刚用 Cursor / Claude 做好一个页面，马上发给同事看",
+    uc_1_p: "本地生成了交互原型或落地页？10 秒变成真实链接，同事用手机或电脑点开就能看。",
+    uc_2_l: "客户方案评审",
+    uc_2_t: "用你自己的域名发客户 Demo，顺手加个密码",
+    uc_2_p: "不带第三方平台的杂乱域名，把链接和密码发给客户，下周自动失效，干净利落。",
+    uc_3_l: "私密报告与文档",
+    uc_3_t: "把数据分析或内部 HTML 报告发成私密链接",
+    uc_3_p: "导出的交互式报告不想传到陌生网盘，也不想被搜索引擎搜到？用密码锁住发链接就好。",
+    uc_4_l: "团队日常预览",
+    uc_4_t: "不再为了临时预览建一堆用完忘删的项目",
+    uc_4_p: "所有临时分享集中在同一个地方，到期自动关停清理，清爽无负担。",
+    st_kicker: "怎么用",
+    st_h2: "三步搞定，不需要懂服务器。",
+    st_p: "花 3 分钟一次性搭好，以后随时随地 10 秒发链接。",
+    s1_t: "让 AI 一次性帮你搭好",
+    s1_p: "把一句话粘贴给 Cursor 或 Claude Code，它会自动连上你免费的 Cloudflare 账号，把空间全部配好。",
+    s1_c: "约 3 分钟 · 只需搭一次",
+    s2_t: "发一个文件或文件夹",
+    s2_p: "敲一行短命令，或者直接让 AI 帮你发布这个文件夹，立刻拿到链接和密码。",
+    s3_t: "用完自动清理，不用操心",
+    s3_p: "默认 7 天自动过期。想续期、改密码或提前关掉？打开网页后台点一下就行。",
+    s3_c: "自动过期 · 随时一键关停",
+    sf_kicker: "省心之处",
+    sf_h2: "默认私密、自动清理、完全属于你。",
+    sf_p: "不用担心草稿被搜到，也不用担心文件永远留在别人服务器上。",
+    sf_1_l: "默认加锁",
+    sf_1_t: "没密码打不开，搜索引擎也搜不到",
+    sf_1_p: "没输入密码前，页面、图片和脚本全部锁住；同时自动屏蔽搜索引擎，草稿绝不外泄。",
+    sf_2_l: "到期自动清",
+    sf_2_t: "7 天自动失效，旧文件后台自动回收",
+    sf_2_p: "临时链接到期自动停用，旧版本和过期文件会自动清理，不用隔几个月手动大扫除。",
+    sf_3_l: "100% 归你 · 零月费",
+    sf_3_t: "完全存在你自己的免费 Cloudflare 账号里",
+    sf_3_p: "文件不经过我们任何服务器；个人与小团队日常使用完全在免费额度内，没有月费。",
+    sf_4_l: "自带网页后台",
+    sf_4_t: "不想敲命令？点点鼠标就能管全部分享",
+    sf_4_p: "打开你专属的网页管理后台，随时复制链接、延长有效期、换密码或一键下线。",
+    dep_kicker: "立即开始",
+    dep_h2: "3 分钟拥有你自己的私密分享空间。",
+    dep_p: "最省事的办法是交给 AI 编程助手自动搭好；习惯手动操作的也可以切换到手动标签。",
+    dep_tab_ai: "让 AI 帮你搭（最省事）",
+    dep_tab_manual: "手动部署",
+    btn_copy_deploy: "复制提示词",
     dep_ai_note:
-      "把下面这段提示词直接粘贴给 Claude Code、Cursor、Codex 或 Antigravity，AI 会自动安装 mshare Skill、创建 KV 与 R2、部署 Worker 并校验本地 CLI 登录。",
-    dep_manual_note:
-      "前置条件：已开通 R2 的 Cloudflare 账号、Node.js 20+ 与已登录的 Wrangler CLI。",
-    dep_foot: "个人与小团队预览场景可轻松运行在 Cloudflare Workers / R2 / KV 免费额度内。",
-    dep_skill_link: "查看完整 Agent Skill 文档 →",
-    faq_h2: "开发者最常问的 4 个问题。",
-    faq_1_q: "为什么不直接用 Cloudflare Pages + Cloudflare Access？",
+      "复制下面这句话发给 Cursor、Claude Code、Codex 或 Antigravity，它会一步步引导你在自己的免费 Cloudflare 账号里搭好。",
+    dep_manual_note: "需要 Node.js 20+ 与已通过 wrangler login 登录的免费 Cloudflare 账号。",
+    dep_foot: "偶尔想发公开页面不要密码？发布时加上 --public 即可。",
+    dep_skill_link: "查看完整部署说明 →",
+    faq_h2: "常见疑问。",
+    faq_1_q: "我不会运维服务器，也能用吗？",
     faq_1_a:
-      "Cloudflare Pages 需要按仓库/项目逐个创建、默认公开 URL，且 Access 往往需要访客走邮件 OTP 登录。mshare 用单个 Worker 承载无限个临时 /<slug>/ 预览，一行命令发布，默认带口令且 7 天自动过期。",
-    faq_2_q: "分享过期或覆盖发布后，底层 R2 文件会清理吗？",
+      "完全可以。不需要租服务器也不用维护，把上面的提示词发给 Cursor 或 Claude Code，约 3 分钟就会在你的免费 Cloudflare 账号里自动搭好。",
+    faq_2_q: "运行起来要花钱吗？",
     faq_2_a:
-      "过期分享会立即返回 410，并保留 7 天宽限期方便管理员续期恢复；超过宽限期后，内置的每日 Cron（03:00 UTC）与 POST /api/cleanup 会自动清理过期前缀、历史旧版本及超过 24 小时的孤儿上传。",
-    faq_3_q: "可以在 mshare 上托管不可信的第三方 HTML/JS 吗？",
+      "mshare 本身完全免费开源（MIT 协议）。个人和小团队日常发预览，在 Cloudflare 免费额度内就是 0 元/月。",
+    faq_3_q: "Google 或陌生人能搜到我的私密链接吗？",
     faq_3_a:
-      "mshare 面向个人或团队受信任的内部产物（前端预览、客户 Demo、分析报告）。配置 ADMIN_HOST 可将管理后台隔离到独立 Origin，但同一分享域名下的多个分享仍共享浏览器 Origin。",
-    faq_4_q: "自部署的成本大概是多少？",
+      "不会。默认所有分享都必须输入密码才能打开，并自动阻止搜索引擎收录；就连页面里的图片和脚本也必须验证后才能访问。",
+    faq_4_q: "发出去后后悔了，能立刻关掉链接吗？",
     faq_4_a:
-      "个人与常规小团队基本零成本：Cloudflare Workers（每日 10 万请求）、R2（10 GB 存储、零出站流量费）与 KV 的免费额度即可覆盖日常预览需求。",
-    foot_note: "MIT 开源协议 · 你正在浏览的这个站点本身也托管在 mshare 上。",
+      "可以。在网页后台点一下“Revoke”或敲一行 mshare revoke 命令，链接就会停用；随时也可以换新密码或延长有效期。",
+    eng_note:
+      "给工程师的底层信息：MIT 开源 · Cloudflare Workers + R2 + KV · 可选独立 ADMIN_HOST 域名隔离 · 133 项测试（100% 覆盖率）+ 真实 Miniflare E2E。",
+    eng_link: "在 GitHub 查看技术架构 →",
+    foot_note: "MIT 开源 · 你正在浏览的这个页面本身就托管在 mshare 上。",
   };
 
   const EN_SNAPSHOT = {};
@@ -172,8 +157,8 @@
   });
 
   let lang = "en";
-  let scenarioKey = "preview";
-  let visitorState = "blocked";
+  let scenarioKey = "prototype";
+  let visitorState = "locked";
   let deployTab = "ai";
   let toastTimer = null;
 
@@ -188,11 +173,8 @@
   function syncThemeButton() {
     const t = document.documentElement.getAttribute("data-theme") || "light";
     const btn = document.getElementById("themeBtn");
-    if (lang === "zh") {
-      btn.textContent = t === "dark" ? "浅色" : "深色";
-    } else {
-      btn.textContent = t === "dark" ? "Light" : "Dark";
-    }
+    btn.textContent =
+      lang === "zh" ? (t === "dark" ? "浅色" : "深色") : t === "dark" ? "Light" : "Dark";
   }
 
   function applyLang(nextLang) {
@@ -215,61 +197,69 @@
     document.getElementById("stageCaption").textContent =
       lang === "zh" ? sc.captionZh : sc.captionEn;
     document.getElementById("stageModePill").textContent = sc.mode;
-    document.getElementById("stageUrlBar").textContent =
-      visitorState === "gate" ? `${baseUrl}_unlock` : baseUrl;
+    document.getElementById("stageUrlBar").textContent = baseUrl;
 
     document.getElementById("stageOut").innerHTML =
-      `<div class="term-ok">✓ Deployed ${sc.files} file${sc.files > 1 ? "s" : ""} (${sc.rev})</div>` +
-      `<div class="term-kv"><span>Share URL</span><span class="term-url">${
-        sc.mode === "token" ? `${baseUrl}?token=${sc.token}` : baseUrl
-      }</span></div>` +
-      `<div class="term-kv"><span>Protection</span><span>mode=${sc.mode} · ttl=${sc.ttl} · noindex</span></div>`;
+      `<div class="term-ok">✓ ${
+        lang === "zh"
+          ? `已发布 ${sc.files} 个文件，链接已就绪`
+          : `Ready! Uploaded ${sc.files} file${sc.files > 1 ? "s" : ""}`
+      }</div>` +
+      `<div class="term-kv"><span>${lang === "zh" ? "分享链接" : "Link"}</span><span class="term-url">${baseUrl}</span></div>` +
+      `<div class="term-kv"><span>${lang === "zh" ? "访问密码" : "Password"}</span><span>${sc.token} · ${
+        lang === "zh" ? "过期：" : "expires in "
+      }${sc.ttl}</span></div>`;
 
     const body = document.getElementById("stageBrowserBody");
 
-    if (visitorState === "blocked") {
+    if (visitorState === "locked") {
       body.innerHTML =
         `<div class="state-blocked">` +
-        `<span class="http-chip http-401">HTTP 401 · Unauthorized</span>` +
+        `<span class="http-chip http-401">${lang === "zh" ? "已锁定 · 需要密码" : "Locked · Password required"}</span>` +
         `<p style="font-size:13px;color:var(--text-muted);">` +
         (lang === "zh"
-          ? "未携带有效口令 Cookie 时，入口 HTML 与全部静态子资源（JS / CSS / JSON）均被 Worker 拦截。"
-          : "Without a valid per-slug session cookie, the Worker blocks both the entry HTML and every static subresource.") +
+          ? "陌生人或搜索引擎点开链接时看不到任何内容，页面里的图片和文件也全部锁住。"
+          : "Anyone without your password is stopped at the door — pages, images, and files stay private.") +
         `</p>` +
         `<div class="req-list">` +
-        `<div class="req-row"><span>GET /${sc.slug}/</span><strong class="status-err">401 Blocked</strong></div>` +
-        `<div class="req-row"><span>GET ${sc.subAsset}</span><strong class="status-err">401 Blocked</strong></div>` +
+        `<div class="req-row"><span>${lang === "zh" ? "网页内容" : "Page content"}</span><strong class="status-err">${
+          lang === "zh" ? "已锁定" : "Locked"
+        }</strong></div>` +
+        `<div class="req-row"><span>${lang === "zh" ? "图片与附属文件" : "Images &amp; assets"}</span><strong class="status-err">${
+          lang === "zh" ? "已锁定" : "Locked"
+        }</strong></div>` +
         `</div>` +
         `</div>` +
-        `<div class="browser-foot"><span>Cache-Control: private, no-store</span><span>X-Robots-Tag: noindex</span></div>`;
+        `<div class="browser-foot"><span>${
+          lang === "zh" ? "不会被 Google / 百度收录" : "Hidden from Google & search engines"
+        }</span><span>${lang === "zh" ? "自动过期" : `Expires in ${sc.ttl}`}</span></div>`;
     } else if (visitorState === "gate") {
       body.innerHTML =
         `<div class="mini-gate">` +
         `<h4>${lang === "zh" ? "受保护的分享" : "Protected Share"} · /${sc.slug}/</h4>` +
         `<p>${
           lang === "zh"
-            ? "输入访问口令，验证通过后写入仅限当前路径的 HttpOnly Cookie。"
-            : "Enter the access token to receive a path-scoped HttpOnly session cookie."
+            ? "输入你发给对方的密码，就能立刻打开完整页面。"
+            : "Your recipient enters the password once to view the full interactive page."
         }</p>` +
         `<div class="mini-input-row">` +
-        `<input class="mini-input" type="password" value="${sc.token}" aria-label="Access token" readonly />` +
+        `<input class="mini-input" type="password" value="${sc.token}" aria-label="Password" readonly />` +
         `<button class="btn btn-sm btn-primary" type="button" id="demoUnlockBtn">${
-          lang === "zh" ? "点击模拟解锁" : "Unlock share"
+          lang === "zh" ? "点我解锁预览" : "Unlock page"
         }</button>` +
         `</div>` +
         `</div>` +
-        `<div class="browser-foot"><span>POST /${sc.slug}/_unlock</span><span>Optional Turnstile · Rate limited</span></div>`;
+        `<div class="browser-foot"><span>${
+          lang === "zh" ? "无需对方注册账号" : "No signup needed for visitors"
+        }</span><span>${lang === "zh" ? "随时可换密码" : "Rotate password anytime"}</span></div>`;
 
       document.getElementById("demoUnlockBtn").addEventListener("click", () => {
-        setVisitorState("unlocked");
-        showToast(
-          lang === "zh"
-            ? "口令校验通过，已切换至解锁视图"
-            : "Unlocked — HttpOnly session cookie set",
-        );
+        setVisitorState("open");
+        showToast(lang === "zh" ? "密码正确，已打开预览页" : "Unlocked — viewing live page");
       });
     } else {
       const title = lang === "zh" ? sc.titleZh : sc.titleEn;
+      const desc = lang === "zh" ? sc.descZh : sc.descEn;
       const metricsHtml = sc.metrics
         .map(
           (m) => `<div class="preview-metric"><small>${m.k}</small><strong>${m.v}</strong></div>`,
@@ -278,13 +268,16 @@
       body.innerHTML =
         `<div class="preview-page">` +
         `<div class="preview-meta">` +
-        `<span class="http-chip http-200">HTTP 200 · Unlocked</span>` +
-        `<span>${sc.rev}</span>` +
+        `<span class="http-chip http-200">${lang === "zh" ? "已解锁 · 正常浏览" : "Unlocked · Live"}</span>` +
+        `<span>/${sc.slug}/</span>` +
         `</div>` +
-        `<div style="font-size:15px;font-weight:650;">${title}</div>` +
+        `<div style="font-size:15px;font-weight:600;">${title}</div>` +
+        `<p style="font-size:12.5px;color:var(--text-muted);margin-top:4px;">${desc}</p>` +
         `<div class="preview-bars">${metricsHtml}</div>` +
         `</div>` +
-        `<div class="browser-foot"><span>Cookie: Path=/${sc.slug}/; HttpOnly</span><span>Expires in ${sc.ttl}</span></div>`;
+        `<div class="browser-foot"><span>${
+          lang === "zh" ? "到期后自动失效" : `Auto-expires in ${sc.ttl}`
+        }</span><span>${lang === "zh" ? "随时可一键关停" : "Revoke anytime"}</span></div>`;
     }
   }
 
@@ -312,7 +305,7 @@
 
   document.getElementById("copyStageCmd").addEventListener("click", async () => {
     await navigator.clipboard.writeText(SCENARIOS[scenarioKey].cmd).catch(() => {});
-    showToast(lang === "zh" ? "已复制 CLI 命令" : "Copied CLI command");
+    showToast(lang === "zh" ? "已复制命令" : "Copied command");
   });
 
   document.querySelectorAll("#deployTabs button").forEach((btn) => {
@@ -323,6 +316,14 @@
       });
       document.getElementById("deploy-ai").classList.toggle("hidden", deployTab !== "ai");
       document.getElementById("deploy-manual").classList.toggle("hidden", deployTab !== "manual");
+      document.getElementById("copyDeployBtn").textContent =
+        lang === "zh"
+          ? deployTab === "ai"
+            ? "复制提示词"
+            : "复制命令"
+          : deployTab === "ai"
+            ? "Copy prompt"
+            : "Copy commands";
     });
   });
 
@@ -336,10 +337,10 @@
       lang === "zh"
         ? deployTab === "ai"
           ? "已复制 AI 部署提示词"
-          : "已复制手动部署命令"
+          : "已复制手动命令"
         : deployTab === "ai"
-          ? "Copied AI deploy prompt"
-          : "Copied Wrangler commands",
+          ? "Copied AI setup prompt"
+          : "Copied commands",
     );
   });
 
