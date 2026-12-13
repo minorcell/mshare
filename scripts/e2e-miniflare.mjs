@@ -13,6 +13,7 @@ const cliEntry = resolve("dist/cli/src/index.js");
 mkdirSync(join(fixtureDir, "assets"), { recursive: true });
 mkdirSync(cliHome, { recursive: true });
 writeFileSync(join(fixtureDir, "index.html"), "<h1>CLI E2E Preview</h1>");
+writeFileSync(join(fixtureDir, "llms.txt"), "# CLI E2E Docs\n\n> Fixture llms.txt\n");
 writeFileSync(join(fixtureDir, "assets", "app.a1b2c3d4.js"), 'console.log("e2e-hashed");');
 
 function startWrangler({ name, port, inspectorPort, vars }) {
@@ -308,8 +309,11 @@ async function run() {
   const pubAsset = await fetch(`${baseUrl}/pub-e2e/assets/app.a1b2c3d4.js`);
   assert.equal(pubAsset.status, 200);
   assert.equal(pubAsset.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  const rootLlmsBefore = await fetch(`${baseUrl}/llms.txt`);
+  assert.equal(rootLlmsBefore.status, 404);
+  assert.equal(rootLlmsBefore.headers.get("x-robots-tag"), "noindex, nofollow");
 
-  // 7b. Opt-in search engine indexing (--public --indexable -> --no-indexable)
+  // 7b. Opt-in search engine indexing & /llms.txt (--public --indexable -> --no-indexable)
   const indexedDeploy = JSON.parse(
     runCli(["deploy", fixtureDir, "--slug", "seo-e2e", "--public", "--indexable", "--json"]),
   );
@@ -323,6 +327,21 @@ async function run() {
   assert.ok(robotsEnabledBody.includes("Disallow: /\n"));
   assert.ok(!robotsEnabledBody.includes("Allow: /pub-e2e/"));
 
+  const rootLlmsEnabled = await fetch(`${baseUrl}/llms.txt`);
+  assert.equal(rootLlmsEnabled.status, 200);
+  assert.equal(rootLlmsEnabled.headers.get("content-type"), "text/plain; charset=utf-8");
+  assert.equal(rootLlmsEnabled.headers.get("cache-control"), "public, max-age=60");
+  assert.equal(rootLlmsEnabled.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(rootLlmsEnabled.headers.get("x-robots-tag"), null);
+  const rootLlmsEnabledBody = await rootLlmsEnabled.text();
+  assert.ok(rootLlmsEnabledBody.includes(`- [/seo-e2e/](${baseUrl}/seo-e2e/llms.txt)`));
+  assert.ok(!rootLlmsEnabledBody.includes("/pub-e2e/"));
+
+  const shareLlms = await fetch(`${baseUrl}/seo-e2e/llms.txt`);
+  assert.equal(shareLlms.status, 200);
+  assert.equal(shareLlms.headers.get("x-robots-tag"), null);
+  assert.equal(await shareLlms.text(), "# CLI E2E Docs\n\n> Fixture llms.txt\n");
+
   const seoHtml = await fetch(`${baseUrl}/seo-e2e/`);
   assert.equal(seoHtml.status, 200);
   assert.equal(seoHtml.headers.get("x-robots-tag"), null);
@@ -334,6 +353,10 @@ async function run() {
   const robotsDisabled = await fetch(`${baseUrl}/robots.txt`);
   assert.equal(robotsDisabled.status, 200);
   assert.equal(await robotsDisabled.text(), "User-agent: *\nDisallow: /\n");
+
+  const rootLlmsDisabled = await fetch(`${baseUrl}/llms.txt`);
+  assert.equal(rootLlmsDisabled.status, 404);
+  assert.equal(rootLlmsDisabled.headers.get("x-robots-tag"), "noindex, nofollow");
 
   const seoHtmlAfter = await fetch(`${baseUrl}/seo-e2e/`);
   assert.equal(seoHtmlAfter.status, 200);
@@ -357,7 +380,36 @@ async function run() {
   });
   assert.equal(adminShare.status, 404);
 
-  // Seed an indexable public share on isolatedWorker via ADMIN_HOST and verify /robots.txt isolation
+  // Seed an indexable public share with llms.txt on isolatedWorker via ADMIN_HOST and verify /robots.txt + /llms.txt isolation
+  const isoUploadLlms = await new Promise((resolveReq, rejectReq) => {
+    const payload = "# Isolated SEO Docs\n";
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port: isolatedWorker.port,
+        path: "/api/shares/iso-seo/revisions/r1/files/llms.txt",
+        method: "PUT",
+        headers: {
+          Host: "admin.e2e.local",
+          Authorization: "Bearer local-e2e-admin-token",
+          "Content-Type": "text/plain; charset=utf-8",
+          "Content-Length": Buffer.byteLength(payload),
+        },
+      },
+      (res) => {
+        let body = "";
+        res.on("data", (chunk) => {
+          body += chunk.toString();
+        });
+        res.on("end", () => resolveReq({ status: res.statusCode ?? 0, body }));
+      },
+    );
+    req.on("error", rejectReq);
+    req.write(payload);
+    req.end();
+  });
+  assert.equal(isoUploadLlms.status, 200);
+
   const isoCommit = await new Promise((resolveReq, rejectReq) => {
     const payload = JSON.stringify({ rev: "r1", mode: "public", indexable: true });
     const req = http.request(
@@ -398,6 +450,19 @@ async function run() {
   });
   assert.equal(isoAdminRobots.status, 200);
   assert.equal(isoAdminRobots.body, "User-agent: *\nDisallow: /\n");
+
+  const isoShareLlms = await rawHttpRequest(isolatedWorker.port, "/llms.txt", {
+    Host: "share.e2e.local",
+  });
+  assert.equal(isoShareLlms.status, 200);
+  assert.equal(isoShareLlms.headers["x-robots-tag"], undefined);
+  assert.ok(isoShareLlms.body.includes("- [/iso-seo/](http://share.e2e.local/iso-seo/llms.txt)"));
+
+  const isoAdminLlms = await rawHttpRequest(isolatedWorker.port, "/llms.txt", {
+    Host: "admin.e2e.local",
+  });
+  assert.equal(isoAdminLlms.status, 404);
+  assert.equal(isoAdminLlms.headers["x-robots-tag"], "noindex, nofollow");
 
   console.log("Miniflare + CLI E2E passed:", {
     apiCodes,

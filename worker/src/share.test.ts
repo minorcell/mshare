@@ -69,6 +69,10 @@ describe("share", () => {
       expect(validateSlug("favicon.ico")).toBe(false);
       expect(validateSlug("robots.txt")).toBe(false);
     });
+
+    it("rejects reserved root path llms.txt", () => {
+      expect(validateSlug("llms.txt")).toBe(false);
+    });
   });
 
   describe("parseTtlToExpiresAt", () => {

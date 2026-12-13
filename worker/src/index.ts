@@ -1,5 +1,5 @@
 import { handleAdminRequest } from "./admin.ts";
-import { serveAsset } from "./assets.ts";
+import { buildR2Key, serveAsset } from "./assets.ts";
 import { sweepStaleAssets } from "./cleanup.ts";
 import type { Env, WaitUntilContext } from "./env.ts";
 import { applySecurityHeaders, evaluateGate } from "./gate.ts";
@@ -41,12 +41,58 @@ async function renderRobotsTxt(env: Env, isAdminHost: boolean, nowMs: number): P
   return new Response(`${lines.join("\n")}\n`, { status: 200, headers });
 }
 
+/** Build dynamic /llms.txt listing only active, indexable public shares that contain llms.txt */
+async function renderRootLlmsTxt(
+  env: Env,
+  origin: string,
+  isAdminHost: boolean,
+  nowMs: number,
+): Promise<Response> {
+  if (isAdminHost) {
+    return notFoundResponse();
+  }
+  const store = new ShareStore(env.SHARES_KV);
+  const records = await store.list();
+  const candidates = records
+    .filter((r) => isIndexableShare(r) && r.enabled && !isExpired(r, nowMs))
+    .toSorted((a, b) => a.slug.localeCompare(b.slug));
+
+  const checks = await Promise.all(
+    candidates.map(async (r) => {
+      const key = buildR2Key(r.slug, r.activeRev, "llms.txt");
+      const page = await env.ASSETS_R2.list({ prefix: key });
+      return page.objects.some((o) => o.key === key) ? r.slug : null;
+    }),
+  );
+  const slugs = checks.filter((s): s is string => s !== null);
+  if (slugs.length === 0) {
+    return notFoundResponse();
+  }
+
+  const lines = [
+    "# Public Shares",
+    "",
+    "> LLM-friendly index of public, indexable shares hosted on this mshare gateway.",
+    "",
+    "## Available llms.txt endpoints",
+    "",
+    ...slugs.map((slug) => `- [/${slug}/](${origin}/${slug}/llms.txt)`),
+  ];
+  const headers = new Headers({
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": "public, max-age=60",
+  });
+  applySecurityHeaders(headers, true, true);
+  return new Response(`${lines.join("\n")}\n`, { status: 200, headers });
+}
+
 /**
  * Worker unified request entrypoint:
  * - /                Admin Portal (restricted to ADMIN_HOST when configured)
  * - /api/*           Admin API for CLI & Portal (restricted to ADMIN_HOST when configured)
  * - /healthz         Health check
- * - /robots.txt      Disallow crawlers
+ * - /robots.txt      Dynamic crawler rules (indexable public slugs only on share host)
+ * - /llms.txt        Dynamic LLM index (indexable public slugs with llms.txt only on share host)
  * - /<slug>          308 redirect to /<slug>/ (blocked on ADMIN_HOST)
  * - /<slug>/*        Controlled static share serving (blocked on ADMIN_HOST)
  */
@@ -72,6 +118,10 @@ export async function handleFetch(
 
   if (pathname === "/robots.txt") {
     return renderRobotsTxt(env, isAdminHost, nowMs);
+  }
+
+  if (pathname === "/llms.txt") {
+    return renderRootLlmsTxt(env, url.origin, isAdminHost, nowMs);
   }
 
   const isAdminRoute = pathname === "/" || pathname.startsWith("/api/");

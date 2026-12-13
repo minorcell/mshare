@@ -23,7 +23,7 @@ export interface ShareRecord {
 }
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$|^[a-z0-9]$/;
-const RESERVED_SLUGS = new Set(["api", "healthz", "favicon.ico", "robots.txt"]);
+const RESERVED_SLUGS = new Set(["api", "healthz", "favicon.ico", "robots.txt", "llms.txt"]);
 const KV_PREFIX = "share:";
 const VISITS_PREFIX = "visits:";
 
