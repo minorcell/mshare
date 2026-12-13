@@ -1,0 +1,51 @@
+name: Proposal
+description: Propose a new feature, behavior change, API/CLI update, or architecture improvement
+title: "[Proposal] "
+labels: ["proposal", "proposal:draft"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please keep proposals small, focused, and grounded in a real user scenario.
+        Wait for `proposal:accepted` before opening an implementation PR (see `CONTRIBUTING.md`).
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: 1. Summary
+      description: One short paragraph describing the proposed change and minimal design increment.
+      placeholder: Add optional ADMIN_HOST configuration so Admin Portal and shares run on separate origins.
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: 2. Motivation & User Scenario
+      description: What real problem, workflow friction, or edge case motivates this change? What is the current workaround?
+    validations:
+      required: true
+
+  - type: textarea
+    id: design
+    attributes:
+      label: 3. Proposed Design
+      description: Concrete rules, API/CLI/config contract, examples, and error handling.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: 4. Scope & Non-Goals
+      description: What this proposal explicitly does NOT cover, plus backwards-compatibility notes.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 5. Acceptance Criteria
+      description: Observable behaviors and test cases needed to verify the implementation.
+    validations:
+      required: false

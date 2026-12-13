@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report a bug, race condition, or unexpected behavior in mshare
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: A clear and concise description of what went wrong.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      description: Commands, requests, or configuration needed to reproduce the issue.
+      placeholder: |
+        1. Deploy with ...
+        2. Run `mshare ...`
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: What you expected to happen and what actually happened.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version / Environment
+      description: mshare CLI/Worker version, Node.js version, OS, etc.
+      placeholder: "mshare v0.3.3, Node 22, macOS"
+    validations:
+      required: false

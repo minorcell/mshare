@@ -174,6 +174,7 @@ npx skills add minorcell/skills --skill mshare
 
 - 项目主页与架构说明：[minorcell.dev/projects/mshare](https://minorcell.dev/projects/mshare)
 - Agent Skills 合集与文档：[minorcell.dev/skills](https://minorcell.dev/skills)
+- 贡献指南（Proposal-First 流程）：[CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ---
 
