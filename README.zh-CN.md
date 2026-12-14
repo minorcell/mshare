@@ -25,7 +25,12 @@
   <a href="https://share.minorcell.dev/mshare/">在线体验页</a> &nbsp;·&nbsp;
   <a href="#3-分钟自部署">AI 一键自部署</a> &nbsp;·&nbsp;
   <a href="https://share.minorcell.dev/mshare/llms.txt">llms.txt</a> &nbsp;·&nbsp;
-  <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
+  <a href="https://minorcell.dev/skills/mshare">Agent Skill</a> &nbsp;·&nbsp;
+  <a href="https://www.producthunt.com/products/mshare">Product Hunt（12 月 17 日上线）</a>
+</p>
+
+<p align="center">
+  <a href="https://www.producthunt.com/products/mshare"><strong>12 月 17 日上线 Product Hunt — 欢迎点 Notify me 关注发布 →</strong></a>
 </p>
 
 <p align="center">
@@ -183,6 +188,7 @@ mshare prune --dry-run                                         # 预览并批量
 ## 延伸阅读
 
 - 在线体验页（本身即托管在 `mshare` 上）：[share.minorcell.dev/mshare](https://share.minorcell.dev/mshare/)
+- Product Hunt（12 月 17 日上线）：[producthunt.com/products/mshare](https://www.producthunt.com/products/mshare)
 - 给 LLM / Coding Agent 的能力索引：[share.minorcell.dev/mshare/llms.txt](https://share.minorcell.dev/mshare/llms.txt)
 - Agent Skill 文档：[minorcell.dev/skills/mshare](https://minorcell.dev/skills/mshare)
 - 项目主页与设计取舍：[minorcell.dev/projects/mshare](https://minorcell.dev/projects/mshare)
