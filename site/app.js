@@ -65,7 +65,7 @@
     nav_why: "为什么省心",
     nav_start: "3 分钟开始",
     nav_faq: "常见问题",
-    ph_banner: "12 月 17 日上线 Product Hunt · 点 Notify me 关注发布 →",
+    ph_banner: "12 月 17 日上线 Product Hunt · 点 Follow 关注发布 →",
     eyebrow: "免费开源 · 不用管服务器 · 支持 Cursor 与 Claude Code",
     hero_h1: "快捷、私密地分享你的 HTML 报告、原型与预览。",
     hero_sub:

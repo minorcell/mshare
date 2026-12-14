@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.producthunt.com/products/mshare"><strong>12 月 17 日上线 Product Hunt — 欢迎点 Notify me 关注发布 →</strong></a>
+  <a href="https://www.producthunt.com/products/mshare"><strong>12 月 17 日上线 Product Hunt — 欢迎点 Follow 关注发布 →</strong></a>
 </p>
 
 <p align="center">

@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.producthunt.com/products/mshare"><strong>Launching on Product Hunt on Dec 17 — click Notify me to follow the launch →</strong></a>
+  <a href="https://www.producthunt.com/products/mshare"><strong>Launching on Product Hunt on Dec 17 — follow mshare to get notified →</strong></a>
 </p>
 
 <p align="center">
