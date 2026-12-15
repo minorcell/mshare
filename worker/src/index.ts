@@ -150,10 +150,12 @@ export async function handleFetch(
   const trimmed = pathname.slice(1);
   const slashIdx = trimmed.indexOf("/");
   if (slashIdx === -1) {
-    // 缺少尾斜杠时 308 补齐（保留 ?token=...），避免 HTML 相对路径错位
+    // Normalize bare /<slug> to /<slug>/; use non-cacheable 302 when query params (e.g. ?token=) are present
+    const headers = new Headers({ Location: `/${trimmed}/${url.search}` });
+    applySecurityHeaders(headers, false);
     return new Response(null, {
-      status: 308,
-      headers: { Location: `/${trimmed}/${url.search}` },
+      status: url.search ? 302 : 308,
+      headers,
     });
   }
 

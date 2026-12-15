@@ -218,13 +218,27 @@ async function run() {
   assert.equal((await fetch(`${baseUrl}/cli-e2e/`)).status, 401);
   assert.equal((await fetch(`${baseUrl}/cli-e2e/assets/app.a1b2c3d4.js`)).status, 401);
 
-  // Unlock with ?token=... -> 302 + HttpOnly Cookie -> 200 for root & JS subresource
+  // Unlock with ?token=... -> 302 + signed HttpOnly Cookie -> 200 for root & JS subresource
   const unlockRes = await fetch(`${baseUrl}/cli-e2e/?token=${encodeURIComponent(deployed.token)}`, {
     redirect: "manual",
   });
   assert.equal(unlockRes.status, 302);
   const shareCookie = (unlockRes.headers.get("set-cookie") ?? "").split(";")[0];
-  assert.ok(shareCookie.startsWith("mshare_t_cli_e2e="));
+  assert.match(shareCookie, /^mshare_t_cli_e2e=\d+\.[0-9a-f]{64}$/);
+  assert.ok(!shareCookie.includes(deployed.token));
+
+  // Raw plaintext token in Cookie must be rejected
+  assert.equal(
+    (
+      await fetch(`${baseUrl}/cli-e2e/`, {
+        headers: {
+          Cookie: `mshare_t_cli_e2e=${deployed.token}`,
+          "CF-Connecting-IP": "203.0.113.60",
+        },
+      })
+    ).status,
+    401,
+  );
 
   const rootRes = await fetch(`${baseUrl}/cli-e2e/`, { headers: { Cookie: shareCookie } });
   assert.equal(rootRes.status, 200);
@@ -246,13 +260,16 @@ async function run() {
     401,
   );
 
-  // Revoke -> 410, re-enable via update -> 200, delete -> 404
+  // Revoke -> 410 + Clear-Site-Data, re-enable via update -> 200, delete -> 404
   runCli(["revoke", "cli-e2e"]);
-  assert.equal((await fetch(`${baseUrl}/cli-e2e/`)).status, 410);
+  const revokedRoot = await fetch(`${baseUrl}/cli-e2e/`);
+  assert.equal(revokedRoot.status, 410);
+  assert.equal(revokedRoot.headers.get("clear-site-data"), '"cache", "storage"');
   assert.equal((await fetch(`${baseUrl}/cli-e2e/assets/app.a1b2c3d4.js`)).status, 410);
 
   runCli(["update", "cli-e2e", "--enable", "--ttl", "14d", "--json"]);
   const reUnlock = await fetch(`${baseUrl}/cli-e2e/?token=${encodeURIComponent(rotated.token)}`, {
+    headers: { "CF-Connecting-IP": "203.0.113.61" },
     redirect: "manual",
   });
   assert.equal(reUnlock.status, 302);

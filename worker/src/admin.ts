@@ -159,10 +159,19 @@ export async function handleAdminRequest(
   const url = new URL(request.url);
   const path = url.pathname.slice("/api".length);
 
-  // POST /api/auth/login：校验 ADMIN_TOKEN 并签发 HttpOnly 会话 Cookie（供 Admin Portal 使用）
+  // POST /api/auth/login: check rate limit before verifying ADMIN_TOKEN and issuing HttpOnly cookie
   if (request.method === "POST" && path === "/auth/login") {
     if (!isSameOriginMutationAllowed(request, url.origin)) {
       return jsonResponse({ error: "forbidden", message: "拒绝跨站请求" }, 403);
+    }
+    const withinLimit = await checkRateLimit(
+      env.API_AUTH_RATE_LIMITER,
+      `api_auth:${getClientIp(request)}`,
+    );
+    if (!withinLimit) {
+      return jsonResponse({ error: "rate_limited", message: "请求过于频繁，请稍后再试" }, 429, {
+        "Retry-After": "60",
+      });
     }
     let token = "";
     try {
@@ -174,7 +183,7 @@ export async function handleAdminRequest(
       return jsonResponse({ error: "invalid_input", message: "请求体格式无效" }, 400);
     }
     if (!timingSafeEqual(token, env.ADMIN_TOKEN)) {
-      return unauthorizedAdminResponse(request, env);
+      return jsonResponse({ error: "unauthorized", message: "管理员口令无效" }, 401);
     }
     const expiresAtMs = nowMs + ADMIN_SESSION_TTL_SECONDS * 1000;
     const sessionValue = await signAdminSession(env.ADMIN_TOKEN, env.ADMIN_SECRET, expiresAtMs);

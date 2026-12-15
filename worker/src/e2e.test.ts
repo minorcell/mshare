@@ -282,7 +282,8 @@ describe("E2E 双层防护全链路夹具测试（ratelimits + Turnstile）", ()
     expect(unlockRes.status).toBe(302);
     const setCookie = unlockRes.headers.get("Set-Cookie") ?? "";
     const cookiePair = setCookie.split(";")[0];
-    expect(cookiePair).toBe("mshare_t_e2e_app=s3cr3t-pass");
+    expect(cookiePair).toMatch(/^mshare_t_e2e_app=\d+\.[0-9a-f]{64}$/);
+    expect(cookiePair).not.toContain("s3cr3t-pass");
 
     // 7. 携带 Cookie 连续加载首页 + 24 个静态子资源（远超 unlock=5），验证零误伤
     const assetResponses = await Promise.all(

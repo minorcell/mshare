@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encryptToken } from "./crypto.ts";
+import { encryptToken, signShareSession, verifyShareSession } from "./crypto.ts";
 import {
   applySecurityHeaders,
   buildAuthCookie,
@@ -72,6 +72,8 @@ describe("gate", () => {
       expect(parseCookie(null, "a")).toBe("");
       expect(parseCookie("malformed; foo=bar%20baz; other=1", "foo")).toBe("bar baz");
       expect(parseCookie("foo=1; bar=2", "missing")).toBe("");
+      expect(parseCookie("foo=%E0%A4%A; other=1", "foo")).toBe("");
+      expect(parseCookie("foo=%ZZ", "foo")).toBe("");
     });
 
     it("buildAuthCookie produces a path-scoped HttpOnly Secure SameSite=Lax cookie header", () => {
@@ -248,6 +250,7 @@ describe("gate", () => {
       expect(res1.allowed).toBe(false);
       if (!res1.allowed) {
         expect(res1.response.status).toBe(410);
+        expect(res1.response.headers.get("Clear-Site-Data")).toBe('"cache", "storage"');
         assertPlainTextSecurityHeaders(res1.response);
         const body = await res1.response.text();
         expect(body).toBe("This share has been revoked.");
@@ -264,6 +267,7 @@ describe("gate", () => {
       expect(res2.allowed).toBe(false);
       if (!res2.allowed) {
         expect(res2.response.status).toBe(410);
+        expect(res2.response.headers.get("Clear-Site-Data")).toBe('"cache", "storage"');
         assertPlainTextSecurityHeaders(res2.response);
         const body = await res2.response.text();
         expect(body).toBe("This share has expired.");
@@ -302,7 +306,13 @@ describe("gate", () => {
       if (!okRes.allowed) {
         expect(okRes.response.status).toBe(302);
         expect(okRes.response.headers.get("Location")).toBe("/my-demo/");
-        expect(okRes.response.headers.get("Set-Cookie")).toContain("mshare_t_my_demo=pass-ok");
+        const setCookie = okRes.response.headers.get("Set-Cookie") ?? "";
+        expect(setCookie).toMatch(/^mshare_t_my_demo=\d+\.[0-9a-f]{64};/);
+        expect(setCookie).not.toContain("pass-ok");
+        const cookieVal = parseCookie(setCookie.split(";")[0], cookieNameFor("my-demo"));
+        expect(
+          await verifyShareSession(cookieVal, "my-demo", "pass-ok", ADMIN_SECRET, NOW_MS),
+        ).toBe(true);
       }
 
       const badForm = new FormData();
@@ -357,7 +367,13 @@ describe("gate", () => {
       if (!okRes.allowed) {
         expect(okRes.response.status).toBe(302);
         expect(okRes.response.headers.get("Location")).toBe("/my-demo/?tab=2");
-        expect(okRes.response.headers.get("Set-Cookie")).toContain("mshare_t_my_demo=tok-123");
+        const setCookie = okRes.response.headers.get("Set-Cookie") ?? "";
+        expect(setCookie).toMatch(/^mshare_t_my_demo=\d+\.[0-9a-f]{64};/);
+        expect(setCookie).not.toContain("tok-123");
+        const cookieVal = parseCookie(setCookie.split(";")[0], cookieNameFor("my-demo"));
+        expect(
+          await verifyShareSession(cookieVal, "my-demo", "tok-123", ADMIN_SECRET, NOW_MS),
+        ).toBe(true);
       }
 
       const badRes = await evaluateGate(
@@ -376,12 +392,18 @@ describe("gate", () => {
       }
     });
 
-    it("allows requests with valid cookie, serves 401 HTML gate on root/index.html, and 401 plain text on sub-assets", async () => {
+    it("allows requests with valid signed cookie, serves 401 HTML gate on root/index.html, and 401 plain text on sub-assets", async () => {
       const record = await createRecord({ mode: "token" }, "tok-123");
+      const signedSession = await signShareSession(
+        "my-demo",
+        "tok-123",
+        ADMIN_SECRET,
+        NOW_MS + 60_000,
+      );
 
       const authed = await evaluateGate(
         new Request("https://share.example.com/my-demo/app.js", {
-          headers: { Cookie: `${cookieNameFor("my-demo")}=tok-123` },
+          headers: { Cookie: `${cookieNameFor("my-demo")}=${signedSession}` },
         }),
         record,
         "app.js",
@@ -603,7 +625,213 @@ describe("gate", () => {
       expect(passed.allowed).toBe(false);
       if (!passed.allowed) {
         expect(passed.response.status).toBe(302);
-        expect(passed.response.headers.get("Set-Cookie")).toContain("mshare_t_my_demo=pass-ok");
+        const setCookie = passed.response.headers.get("Set-Cookie") ?? "";
+        expect(setCookie).toMatch(/^mshare_t_my_demo=\d+\.[0-9a-f]{64};/);
+        expect(setCookie).not.toContain("pass-ok");
+      }
+    });
+
+    it("rejects raw plaintext share token in Cookie so attackers cannot bypass Turnstile or rate limits", async () => {
+      const record = await createRecord({ mode: "password" }, "pass-ok");
+      const rawCookie = `${cookieNameFor("my-demo")}=pass-ok`;
+
+      const rootAttempt = await evaluateGate(
+        new Request("https://share.example.com/my-demo/", {
+          headers: { Cookie: rawCookie },
+        }),
+        record,
+        "",
+        ADMIN_SECRET,
+        NOW_MS,
+      );
+      expect(rootAttempt.allowed).toBe(false);
+      if (!rootAttempt.allowed) {
+        expect(rootAttempt.response.status).toBe(401);
+        assertGateHtmlSecurityHeaders(rootAttempt.response);
+      }
+
+      const assetAttempt = await evaluateGate(
+        new Request("https://share.example.com/my-demo/app.js", {
+          headers: { Cookie: rawCookie },
+        }),
+        record,
+        "app.js",
+        ADMIN_SECRET,
+        NOW_MS,
+      );
+      expect(assetAttempt.allowed).toBe(false);
+      if (!assetAttempt.allowed) {
+        expect(assetAttempt.response.status).toBe(401);
+        assertPlainTextSecurityHeaders(assetAttempt.response);
+      }
+    });
+
+    it("accepts signed cookies from /_unlock and ?token= and immediately rejects them after token rotation", async () => {
+      const recordV1 = await createRecord({ mode: "token" }, "tok-v1");
+
+      // Issue cookie via POST /_unlock
+      const form = new FormData();
+      form.set("token", "tok-v1");
+      const unlockRes = await evaluateGate(
+        new Request("https://share.example.com/my-demo/_unlock", { method: "POST", body: form }),
+        recordV1,
+        "_unlock",
+        ADMIN_SECRET,
+        NOW_MS,
+      );
+      expect(unlockRes.allowed).toBe(false);
+      const unlockCookie = !unlockRes.allowed
+        ? (unlockRes.response.headers.get("Set-Cookie") ?? "").split(";")[0]
+        : "";
+
+      // Issue cookie via ?token=
+      const queryRes = await evaluateGate(
+        new Request("https://share.example.com/my-demo/?token=tok-v1"),
+        recordV1,
+        "",
+        ADMIN_SECRET,
+        NOW_MS,
+      );
+      expect(queryRes.allowed).toBe(false);
+      const queryCookie = !queryRes.allowed
+        ? (queryRes.response.headers.get("Set-Cookie") ?? "").split(";")[0]
+        : "";
+
+      // Both cookies are accepted before rotation
+      for (const cookie of [unlockCookie, queryCookie]) {
+        // eslint-disable-next-line no-await-in-loop
+        const ok = await evaluateGate(
+          new Request("https://share.example.com/my-demo/", { headers: { Cookie: cookie } }),
+          recordV1,
+          "",
+          ADMIN_SECRET,
+          NOW_MS,
+        );
+        expect(ok).toEqual({ allowed: true });
+      }
+
+      // Rotate share token -> both previously issued signed cookies are immediately rejected
+      const recordV2 = await createRecord({ mode: "token" }, "tok-v2");
+      for (const cookie of [unlockCookie, queryCookie]) {
+        // eslint-disable-next-line no-await-in-loop
+        const rejected = await evaluateGate(
+          new Request("https://share.example.com/my-demo/", { headers: { Cookie: cookie } }),
+          recordV2,
+          "",
+          ADMIN_SECRET,
+          NOW_MS,
+        );
+        expect(rejected.allowed).toBe(false);
+        if (!rejected.allowed) {
+          expect(rejected.response.status).toBe(401);
+        }
+      }
+    });
+
+    it("rate-limits invalid Cookie attempts (429 HTML gate on root/index.html, 429 plain text on subpath)", async () => {
+      const record = await createRecord({ mode: "token" }, "tok-123");
+      const throttledLimiter = {
+        async limit() {
+          return { success: false };
+        },
+      };
+      const badCookieHeaders = {
+        Cookie: `${cookieNameFor("my-demo")}=forged-cookie-value`,
+        "CF-Connecting-IP": "203.0.113.77",
+      };
+
+      const rootBlocked = await evaluateGate(
+        new Request("https://share.example.com/my-demo/", { headers: badCookieHeaders }),
+        record,
+        "",
+        ADMIN_SECRET,
+        NOW_MS,
+        { unlockRateLimiter: throttledLimiter },
+      );
+      expect(rootBlocked.allowed).toBe(false);
+      if (!rootBlocked.allowed) {
+        expect(rootBlocked.response.status).toBe(429);
+        expect(rootBlocked.response.headers.get("Retry-After")).toBe("60");
+        assertGateHtmlSecurityHeaders(rootBlocked.response);
+        expect(await rootBlocked.response.text()).toContain(
+          "Too many attempts. Please try again later.",
+        );
+      }
+
+      const indexBlocked = await evaluateGate(
+        new Request("https://share.example.com/my-demo/index.html", { headers: badCookieHeaders }),
+        record,
+        "index.html",
+        ADMIN_SECRET,
+        NOW_MS,
+        { unlockRateLimiter: throttledLimiter },
+      );
+      expect(indexBlocked.allowed).toBe(false);
+      if (!indexBlocked.allowed) {
+        expect(indexBlocked.response.status).toBe(429);
+        expect(indexBlocked.response.headers.get("Retry-After")).toBe("60");
+        assertGateHtmlSecurityHeaders(indexBlocked.response);
+      }
+
+      const subpathBlocked = await evaluateGate(
+        new Request("https://share.example.com/my-demo/app.js", { headers: badCookieHeaders }),
+        record,
+        "app.js",
+        ADMIN_SECRET,
+        NOW_MS,
+        { unlockRateLimiter: throttledLimiter },
+      );
+      expect(subpathBlocked.allowed).toBe(false);
+      if (!subpathBlocked.allowed) {
+        expect(subpathBlocked.response.status).toBe(429);
+        expect(subpathBlocked.response.headers.get("Retry-After")).toBe("60");
+        assertPlainTextSecurityHeaders(subpathBlocked.response);
+        expect(await subpathBlocked.response.text()).toBe("Too Many Requests");
+      }
+    });
+
+    it("blocks ?token= with 429 even when the correct token is supplied while throttled", async () => {
+      const record = await createRecord({ mode: "token" }, "tok-123");
+      const throttledLimiter = {
+        async limit() {
+          return { success: false };
+        },
+      };
+
+      const res = await evaluateGate(
+        new Request("https://share.example.com/my-demo/?token=tok-123", {
+          headers: { "CF-Connecting-IP": "203.0.113.88" },
+        }),
+        record,
+        "",
+        ADMIN_SECRET,
+        NOW_MS,
+        { unlockRateLimiter: throttledLimiter },
+      );
+      expect(res.allowed).toBe(false);
+      if (!res.allowed) {
+        expect(res.response.status).toBe(429);
+        expect(res.response.headers.get("Retry-After")).toBe("60");
+        expect(res.response.headers.get("Set-Cookie")).toBeNull();
+        assertGateHtmlSecurityHeaders(res.response);
+      }
+    });
+
+    it("handles malformed percent-encoding in Cookie header cleanly without throwing 500", async () => {
+      const record = await createRecord({ mode: "token" }, "tok-123");
+      const res = await evaluateGate(
+        new Request("https://share.example.com/my-demo/", {
+          headers: { Cookie: `${cookieNameFor("my-demo")}=%E0%A4%A` },
+        }),
+        record,
+        "",
+        ADMIN_SECRET,
+        NOW_MS,
+      );
+      expect(res.allowed).toBe(false);
+      if (!res.allowed) {
+        expect(res.response.status).toBe(401);
+        assertGateHtmlSecurityHeaders(res.response);
       }
     });
   });

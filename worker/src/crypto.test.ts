@@ -4,8 +4,10 @@ import {
   encryptToken,
   randomHex,
   signAdminSession,
+  signShareSession,
   timingSafeEqual,
   verifyAdminSession,
+  verifyShareSession,
 } from "./crypto.ts";
 
 describe("crypto", () => {
@@ -61,6 +63,27 @@ describe("crypto", () => {
     it("密钥不匹配时解密失败", async () => {
       const cipher = await encryptToken("my-token", "secret-a");
       await expect(decryptToken(cipher, "secret-b")).rejects.toThrow();
+    });
+
+    it("throws fail-closed error when ADMIN_SECRET is empty or whitespace-only", async () => {
+      const validCipher = await encryptToken("my-token", "valid-secret");
+
+      await Promise.all(
+        ["", "   ", "\t\n"].map(async (badSecret) => {
+          await expect(encryptToken("my-token", badSecret)).rejects.toThrow(
+            "ADMIN_SECRET is required",
+          );
+          await expect(decryptToken(validCipher, badSecret)).rejects.toThrow(
+            "ADMIN_SECRET is required",
+          );
+          await expect(signAdminSession("admin-tok", badSecret, 1_800_000_000_000)).rejects.toThrow(
+            "ADMIN_SECRET is required",
+          );
+          await expect(
+            signShareSession("my-demo", "share-tok", badSecret, 1_800_000_000_000),
+          ).rejects.toThrow("ADMIN_SECRET is required");
+        }),
+      );
     });
   });
 
@@ -132,6 +155,77 @@ describe("crypto", () => {
 
       expect(await verifyAdminSession(session, "admin-token-v2", adminSecret, 0)).toBe(false);
       expect(await verifyAdminSession(session, adminToken, "admin-secret-v2", 0)).toBe(false);
+    });
+  });
+
+  describe("signShareSession / verifyShareSession", () => {
+    const slug = "my-demo";
+    const shareToken = "share-token-v1";
+    const adminSecret = "admin-secret-v1";
+    const expiresAtMs = 1_800_000_000_000;
+
+    it("accepts valid signed share sessions before expiresAtMs and rejects expired sessions", async () => {
+      const session = await signShareSession(slug, shareToken, adminSecret, expiresAtMs);
+      expect(session).toMatch(/^\d+\.[0-9a-f]{64}$/);
+      expect(session).not.toContain(shareToken);
+
+      expect(
+        await verifyShareSession(session, slug, shareToken, adminSecret, expiresAtMs - 1),
+      ).toBe(true);
+      expect(await verifyShareSession(session, slug, shareToken, adminSecret, expiresAtMs)).toBe(
+        false,
+      );
+      expect(
+        await verifyShareSession(session, slug, shareToken, adminSecret, expiresAtMs + 1),
+      ).toBe(false);
+
+      // Default nowMs = Date.now() code path
+      const futureSession = await signShareSession(
+        slug,
+        shareToken,
+        adminSecret,
+        Date.now() + 60_000,
+      );
+      expect(await verifyShareSession(futureSession, slug, shareToken, adminSecret)).toBe(true);
+    });
+
+    it("rejects malformed formats, non-numeric or unsafe exp, and tampered signatures", async () => {
+      const session = await signShareSession(slug, shareToken, adminSecret, expiresAtMs);
+      const [, mac] = session.split(".");
+      const tamperedMac = mac.slice(0, -1) + (mac.endsWith("0") ? "1" : "0");
+
+      const invalidValues = [
+        `${expiresAtMs}.${tamperedMac}`,
+        `${expiresAtMs}.${mac.slice(0, 63)}`,
+        `${expiresAtMs}.${mac.toUpperCase()}`,
+        `${expiresAtMs + 1}.${mac}`,
+        `${expiresAtMs}${mac}`,
+        `.${mac}`,
+        "",
+        `${expiresAtMs}.`,
+        `abc.${mac}`,
+        `-123.${mac}`,
+        `1e15.${mac}`,
+        ` ${expiresAtMs}.${mac}`,
+        `999999999999999999999.${mac}`,
+        shareToken,
+      ];
+
+      await Promise.all(
+        invalidValues.map(async (badValue) => {
+          expect(await verifyShareSession(badValue, slug, shareToken, adminSecret, 0)).toBe(false);
+        }),
+      );
+    });
+
+    it("rejects sessions for wrong slug, rotated shareToken, or rotated adminSecret", async () => {
+      const session = await signShareSession(slug, shareToken, adminSecret, expiresAtMs);
+
+      expect(await verifyShareSession(session, "other-slug", shareToken, adminSecret, 0)).toBe(
+        false,
+      );
+      expect(await verifyShareSession(session, slug, "share-token-v2", adminSecret, 0)).toBe(false);
+      expect(await verifyShareSession(session, slug, shareToken, "admin-secret-v2", 0)).toBe(false);
     });
   });
 });

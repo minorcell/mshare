@@ -1,4 +1,4 @@
-import { decryptToken, timingSafeEqual } from "./crypto.ts";
+import { decryptToken, signShareSession, timingSafeEqual, verifyShareSession } from "./crypto.ts";
 import type { RateLimiter } from "./env.ts";
 import { checkRateLimit, getClientIp } from "./ratelimit.ts";
 import { isExpired, type ShareRecord } from "./share.ts";
@@ -14,22 +14,28 @@ export function cookieNameFor(slug: string): string {
   return `mshare_t_${slug.replace(/-/g, "_")}`;
 }
 
-/** 从 Cookie 请求头中解析指定键的值 */
+const SHARE_SESSION_TTL_SECONDS = 604_800;
+
+/** Parse a named value from a Cookie header safely */
 export function parseCookie(header: string | null, name: string): string {
   if (!header) return "";
   for (const part of header.split(";")) {
     const idx = part.indexOf("=");
     if (idx === -1) continue;
     if (part.slice(0, idx).trim() === name) {
-      return decodeURIComponent(part.slice(idx + 1).trim());
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return "";
+      }
     }
   }
   return "";
 }
 
-/** 构造按 /<slug>/ 作用域隔离的安全 Cookie 头 */
-export function buildAuthCookie(slug: string, token: string): string {
-  return `${cookieNameFor(slug)}=${encodeURIComponent(token)}; Path=/${slug}/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`;
+/** Build a slug-scoped HttpOnly secure auth cookie header */
+export function buildAuthCookie(slug: string, sessionValue: string): string {
+  return `${cookieNameFor(slug)}=${encodeURIComponent(sessionValue)}; Path=/${slug}/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SHARE_SESSION_TTL_SECONDS}`;
 }
 
 /** Apply unified security, referrer, robots, and cache headers */
@@ -138,7 +144,10 @@ export async function evaluateGate(
   options: GateOptions = {},
 ): Promise<GateResult> {
   if (!record.enabled) {
-    const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
+    const headers = new Headers({
+      "Content-Type": "text/plain; charset=utf-8",
+      "Clear-Site-Data": '"cache", "storage"',
+    });
     applySecurityHeaders(headers, false);
     return {
       allowed: false,
@@ -147,7 +156,10 @@ export async function evaluateGate(
   }
 
   if (isExpired(record, nowMs)) {
-    const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
+    const headers = new Headers({
+      "Content-Type": "text/plain; charset=utf-8",
+      "Clear-Site-Data": '"cache", "storage"',
+    });
     applySecurityHeaders(headers, false);
     return {
       allowed: false,
@@ -198,9 +210,15 @@ export async function evaluateGate(
 
     const submitted = String(form.get("token") ?? "");
     if (timingSafeEqual(submitted, expected)) {
+      const session = await signShareSession(
+        record.slug,
+        expected,
+        adminSecret,
+        nowMs + SHARE_SESSION_TTL_SECONDS * 1000,
+      );
       const headers = new Headers({
         Location: `/${record.slug}/`,
-        "Set-Cookie": buildAuthCookie(record.slug, expected),
+        "Set-Cookie": buildAuthCookie(record.slug, session),
       });
       applySecurityHeaders(headers, false);
       return { allowed: false, response: new Response(null, { status: 302, headers }) };
@@ -208,20 +226,10 @@ export async function evaluateGate(
     return { allowed: false, response: renderPasswordPage(record.slug, "invalid", siteKey) };
   }
 
-  // token 模式支持 ?token=... 直达并写 Cookie 后重定向到干净路径
+  // In token mode, accept ?token=... once, issue a signed session cookie, and redirect cleanly
   if (record.mode === "token") {
     const queryToken = url.searchParams.get("token");
     if (queryToken !== null) {
-      if (timingSafeEqual(queryToken, expected)) {
-        url.searchParams.delete("token");
-        const headers = new Headers({
-          Location: url.pathname + url.search,
-          "Set-Cookie": buildAuthCookie(record.slug, expected),
-        });
-        applySecurityHeaders(headers, false);
-        return { allowed: false, response: new Response(null, { status: 302, headers }) };
-      }
-
       const withinLimit = await checkRateLimit(
         options.unlockRateLimiter,
         `unlock:${clientIp}:${record.slug}`,
@@ -229,6 +237,23 @@ export async function evaluateGate(
       if (!withinLimit) {
         return { allowed: false, response: renderPasswordPage(record.slug, "ratelimit", siteKey) };
       }
+
+      if (timingSafeEqual(queryToken, expected)) {
+        url.searchParams.delete("token");
+        const session = await signShareSession(
+          record.slug,
+          expected,
+          adminSecret,
+          nowMs + SHARE_SESSION_TTL_SECONDS * 1000,
+        );
+        const headers = new Headers({
+          Location: url.pathname + url.search,
+          "Set-Cookie": buildAuthCookie(record.slug, session),
+        });
+        applySecurityHeaders(headers, false);
+        return { allowed: false, response: new Response(null, { status: 302, headers }) };
+      }
+
       if (turnstile.state === "misconfigured") {
         return { allowed: false, response: renderTurnstileMisconfiguredResponse() };
       }
@@ -236,10 +261,37 @@ export async function evaluateGate(
     }
   }
 
-  // 已种下对应 slug Cookie 则放行
-  const cookieToken = parseCookie(request.headers.get("Cookie"), cookieNameFor(record.slug));
-  if (timingSafeEqual(cookieToken, expected)) {
-    return { allowed: true };
+  // Verify signed slug-scoped session cookie; rate-limit invalid cookie attempts
+  const cookieVal = parseCookie(request.headers.get("Cookie"), cookieNameFor(record.slug));
+  if (cookieVal) {
+    const validSession = await verifyShareSession(
+      cookieVal,
+      record.slug,
+      expected,
+      adminSecret,
+      nowMs,
+    );
+    if (validSession) {
+      return { allowed: true };
+    }
+    const withinLimit = await checkRateLimit(
+      options.unlockRateLimiter,
+      `unlock:${clientIp}:${record.slug}`,
+    );
+    if (!withinLimit) {
+      if (subPath === "" || subPath === "index.html") {
+        return { allowed: false, response: renderPasswordPage(record.slug, "ratelimit", siteKey) };
+      }
+      const headers = new Headers({
+        "Content-Type": "text/plain; charset=utf-8",
+        "Retry-After": "60",
+      });
+      applySecurityHeaders(headers, false);
+      return {
+        allowed: false,
+        response: new Response("Too Many Requests", { status: 429, headers }),
+      };
+    }
   }
 
   // 未认证：根入口返回口令输入页，子资源直接 401

@@ -22,7 +22,14 @@ export function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+function assertSecret(secret: string): void {
+  if (!secret || !secret.trim()) {
+    throw new Error("ADMIN_SECRET is required");
+  }
+}
+
 async function deriveAesKey(secret: string): Promise<CryptoKey> {
+  assertSecret(secret);
   const digest = await crypto.subtle.digest("SHA-256", textEncoder.encode(secret));
   return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
@@ -66,24 +73,28 @@ export async function decryptToken(payload: string, secret: string): Promise<str
   return textDecoder.decode(decrypted);
 }
 
+async function computeHmacHex(payload: string, secret: string): Promise<string> {
+  assertSecret(secret);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    textEncoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, textEncoder.encode(payload)));
+  return Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function computeAdminSessionMac(
   expiresAtMs: number,
   adminToken: string,
   adminSecret: string,
 ): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    textEncoder.encode(adminSecret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const payload = `mshare-admin-session:${expiresAtMs}:${adminToken}`;
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, textEncoder.encode(payload)));
-  return Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
+  return computeHmacHex(`mshare-admin-session:${expiresAtMs}:${adminToken}`, adminSecret);
 }
 
-/** 签发带过期时间的无状态 Admin 会话 Cookie 值（与 ADMIN_TOKEN 绑定） */
+/** Issue a stateless signed Admin session cookie value bound to ADMIN_TOKEN */
 export async function signAdminSession(
   adminToken: string,
   adminSecret: string,
@@ -93,7 +104,7 @@ export async function signAdminSession(
   return `${expiresAtMs}.${mac}`;
 }
 
-/** 校验 Admin 会话 Cookie：检查格式、过期时间与常量时间 HMAC 签名 */
+/** Verify an Admin session cookie value: format, expiration, and constant-time HMAC */
 export async function verifyAdminSession(
   value: string,
   adminToken: string,
@@ -108,5 +119,44 @@ export async function verifyAdminSession(
   const expiresAtMs = Number(expRaw);
   if (!Number.isSafeInteger(expiresAtMs) || expiresAtMs <= nowMs) return false;
   const expected = await computeAdminSessionMac(expiresAtMs, adminToken, adminSecret);
+  return timingSafeEqual(mac, expected);
+}
+
+async function computeShareSessionMac(
+  slug: string,
+  expiresAtMs: number,
+  shareToken: string,
+  adminSecret: string,
+): Promise<string> {
+  return computeHmacHex(`mshare-share-session:${slug}:${expiresAtMs}:${shareToken}`, adminSecret);
+}
+
+/** Issue a stateless signed share session cookie value bound to slug and current share token */
+export async function signShareSession(
+  slug: string,
+  shareToken: string,
+  adminSecret: string,
+  expiresAtMs: number,
+): Promise<string> {
+  const mac = await computeShareSessionMac(slug, expiresAtMs, shareToken, adminSecret);
+  return `${expiresAtMs}.${mac}`;
+}
+
+/** Verify a signed share session cookie value: format, expiration, and constant-time HMAC */
+export async function verifyShareSession(
+  value: string,
+  slug: string,
+  shareToken: string,
+  adminSecret: string,
+  nowMs = Date.now(),
+): Promise<boolean> {
+  const dot = value.indexOf(".");
+  if (dot <= 0) return false;
+  const expRaw = value.slice(0, dot);
+  const mac = value.slice(dot + 1);
+  if (!/^\d+$/.test(expRaw) || !mac) return false;
+  const expiresAtMs = Number(expRaw);
+  if (!Number.isSafeInteger(expiresAtMs) || expiresAtMs <= nowMs) return false;
+  const expected = await computeShareSessionMac(slug, expiresAtMs, shareToken, adminSecret);
   return timingSafeEqual(mac, expected);
 }
