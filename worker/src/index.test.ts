@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildR2Key } from "./assets.ts";
 import { DEFAULT_EXPIRED_GRACE_MS } from "./cleanup.ts";
-import { encryptToken } from "./crypto.ts";
+import { encryptToken, signShareSession } from "./crypto.ts";
 import type { Env, KVStore, R2BucketLike, R2ObjectLike } from "./env.ts";
 import { cookieNameFor } from "./gate.ts";
 import worker, { handleFetch, handleScheduled } from "./index.ts";
@@ -148,12 +148,34 @@ describe("worker index", () => {
     expect(await res.json()).toEqual({ items: [] });
   });
 
-  it("缺少尾斜杠时 308 补齐并保留查询参数，不存在的 slug 返回 404", async () => {
+  it("normalizes bare /<slug> with 308 (no query) or 302 (with query) plus security headers, and returns 404 for missing slugs", async () => {
     const env = createTestEnv();
 
-    const redirect = await handleFetch(new Request(`${ORIGIN}/demo?token=abc`), env, NOW_MS);
-    expect(redirect.status).toBe(308);
-    expect(redirect.headers.get("Location")).toBe("/demo/?token=abc");
+    const bareRedirect = await handleFetch(new Request(`${ORIGIN}/demo`), env, NOW_MS);
+    expect(bareRedirect.status).toBe(308);
+    expect(bareRedirect.headers.get("Location")).toBe("/demo/");
+    expect(bareRedirect.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(bareRedirect.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(bareRedirect.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(bareRedirect.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(bareRedirect.headers.get("Strict-Transport-Security")).toBe(
+      "max-age=31536000; includeSubDomains",
+    );
+
+    const redirectWithQuery = await handleFetch(
+      new Request(`${ORIGIN}/demo?token=abc`),
+      env,
+      NOW_MS,
+    );
+    expect(redirectWithQuery.status).toBe(302);
+    expect(redirectWithQuery.headers.get("Location")).toBe("/demo/?token=abc");
+    expect(redirectWithQuery.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(redirectWithQuery.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(redirectWithQuery.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(redirectWithQuery.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(redirectWithQuery.headers.get("Strict-Transport-Security")).toBe(
+      "max-age=31536000; includeSubDomains",
+    );
 
     const missing = await handleFetch(new Request(`${ORIGIN}/missing/`), env, NOW_MS);
     expect(missing.status).toBe(404);
@@ -203,7 +225,13 @@ describe("worker index", () => {
     expect(putKeys).toEqual([]);
     expect(await store.getVisits("demo")).toBe(0);
 
-    const cookieHeader = { Cookie: `${cookieNameFor("demo")}=tok-ok` };
+    const signedDemoSession = await signShareSession(
+      "demo",
+      "tok-ok",
+      ADMIN_SECRET,
+      NOW_MS + 60_000,
+    );
+    const cookieHeader = { Cookie: `${cookieNameFor("demo")}=${signedDemoSession}` };
 
     // 访问根路径 visits + 1（仅写 visits:demo，不碰 share:demo）
     const r1 = await handleFetch(
@@ -332,7 +360,13 @@ describe("worker index", () => {
     staleShareOverride = staleBeforeRevoke;
     putLog.length = 0;
 
-    const cookieHeader = { Cookie: `${cookieNameFor("race-demo")}=tok-race` };
+    const signedRaceSession = await signShareSession(
+      "race-demo",
+      "tok-race",
+      ADMIN_SECRET,
+      NOW_MS + 60_000,
+    );
+    const cookieHeader = { Cookie: `${cookieNameFor("race-demo")}=${signedRaceSession}` };
     const staleVisitRes = await handleFetch(
       new Request(`${ORIGIN}/race-demo/`, { headers: cookieHeader }),
       env,
@@ -547,8 +581,10 @@ describe("worker index", () => {
         env,
         NOW_MS,
       );
-      expect(shareRedirect.status).toBe(308);
+      expect(shareRedirect.status).toBe(302);
       expect(shareRedirect.headers.get("Location")).toBe("/demo/?token=keep");
+      expect(shareRedirect.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(shareRedirect.headers.get("Referrer-Policy")).toBe("no-referrer");
 
       const sharePage = await handleFetch(new Request(`${ORIGIN}/demo/`), env, NOW_MS);
       expect(sharePage.status).toBe(200);

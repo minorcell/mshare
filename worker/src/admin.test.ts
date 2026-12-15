@@ -196,7 +196,7 @@ describe("admin", () => {
       );
 
       expect(res.status).toBe(200);
-      expect(rateLimitCalls).toBe(0);
+      expect(rateLimitCalls).toBe(1);
       expect(await res.json()).toEqual({
         ok: true,
         expiresAt: new Date(NOW_MS + 12 * 3600 * 1000).toISOString(),
@@ -246,6 +246,37 @@ describe("admin", () => {
       expect(r2.status).toBe(429);
       expect(r2.headers.get("Retry-After")).toBe("60");
       expect(r2.headers.get("Set-Cookie")).toBeNull();
+    });
+
+    it("rate-limits POST /api/auth/login with 429 even when the correct ADMIN_TOKEN is supplied", async () => {
+      const { env } = createTestEnv();
+      env.API_AUTH_RATE_LIMITER = {
+        async limit() {
+          return { success: false };
+        },
+      };
+
+      const res = await handleAdminRequest(
+        new Request(`${ORIGIN}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: ORIGIN,
+            "Sec-Fetch-Site": "same-origin",
+            "CF-Connecting-IP": "198.51.100.12",
+          },
+          body: JSON.stringify({ token: ADMIN_TOKEN }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("60");
+      expect(res.headers.get("Set-Cookie")).toBeNull();
+      expect(await res.json()).toEqual({
+        error: "rate_limited",
+        message: "请求过于频繁，请稍后再试",
+      });
     });
 
     it("登录请求体为非法 JSON 时返回 400，非字符串或缺失 token 返回 401", async () => {

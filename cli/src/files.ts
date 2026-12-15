@@ -9,7 +9,19 @@ export interface LocalAssetFile {
   content: Uint8Array;
 }
 
-const IGNORED_NAMES = new Set([".DS_Store", ".git", "node_modules"]);
+const IGNORED_NAMES = new Set([
+  ".DS_Store",
+  ".git",
+  "node_modules",
+  ".dev.vars",
+  ".npmrc",
+  "wrangler.jsonc",
+  "wrangler.toml",
+]);
+
+function shouldIgnoreName(name: string): boolean {
+  return IGNORED_NAMES.has(name) || name === ".env" || name.startsWith(".env.");
+}
 
 /**
  * 收集待上传文件：
@@ -31,7 +43,7 @@ export function collectFiles(targetPath: string): LocalAssetFile[] {
   const out: LocalAssetFile[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (IGNORED_NAMES.has(entry.name)) continue;
+      if (shouldIgnoreName(entry.name)) continue;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(full);

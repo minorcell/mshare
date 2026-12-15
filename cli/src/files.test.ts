@@ -55,4 +55,31 @@ describe("cli files", () => {
     const dir = makeTempDir();
     expect(collectFiles(dir)).toEqual([]);
   });
+
+  it("excludes sensitive env, npm, and wrangler config files at root and in subdirectories", () => {
+    const dir = makeTempDir();
+    mkdirSync(join(dir, "nested"), { recursive: true });
+
+    // Allowed files
+    writeFileSync(join(dir, "index.html"), "<h1>ok</h1>");
+    writeFileSync(join(dir, "nested", "env.js"), "export const x = 1;");
+
+    // Sensitive files that must never be uploaded
+    const secretFiles = [
+      ".env",
+      ".env.local",
+      ".env.production",
+      ".dev.vars",
+      ".npmrc",
+      "wrangler.jsonc",
+      "wrangler.toml",
+    ];
+    for (const name of secretFiles) {
+      writeFileSync(join(dir, name), "SECRET=do-not-upload");
+      writeFileSync(join(dir, "nested", name), "SECRET=do-not-upload");
+    }
+
+    const files = collectFiles(dir);
+    expect(files.map((f) => f.relativePath)).toEqual(["index.html", "nested/env.js"]);
+  });
 });
