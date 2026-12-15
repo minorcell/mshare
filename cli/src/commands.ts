@@ -80,6 +80,30 @@ function getIndexableFlag(flags: Record<string, string | boolean>): boolean | un
   return undefined;
 }
 
+const DEFAULT_CONCURRENCY = 6;
+
+async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<Array<PromiseSettledResult<R>>> {
+  const results = Array.from<PromiseSettledResult<R>>({ length: items.length });
+  let nextIndex = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      try {
+        // eslint-disable-next-line no-await-in-loop -- Each worker processes queued items sequentially to bound concurrency
+        results[idx] = { status: "fulfilled", value: await worker(items[idx]) };
+      } catch (reason) {
+        results[idx] = { status: "rejected", reason };
+      }
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 function getShareStatus(item: ShareAdminView): ShareStatus {
   return !item.enabled ? "disabled" : item.expired ? "expired" : "active";
 }
@@ -184,7 +208,13 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       throw new Error(`目录下没有可上传的静态文件: ${targetPath}`);
     }
     const rev = (deps.revGenerator ?? (() => `r_${randomHex(4)}`))();
-    await Promise.all(files.map((file) => client.uploadFile(slug, rev, file)));
+    const uploadResults = await runWithConcurrency(files, DEFAULT_CONCURRENCY, (file) =>
+      client.uploadFile(slug, rev, file),
+    );
+    const failedUpload = uploadResults.find((r) => r.status === "rejected");
+    if (failedUpload) {
+      throw failedUpload.reason;
+    }
     const view = await client.commit(slug, {
       rev,
       mode,
@@ -240,11 +270,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     if (!slug) {
       throw new Error("用法: mshare info <slug> [--json]");
     }
-    const items = await client.list();
-    const view = items.find((it) => it.slug === slug);
-    if (!view) {
-      throw new Error(`分享项不存在: ${slug}`);
-    }
+    const view = await client.get(slug);
     if (asJson) {
       out(JSON.stringify(view));
       return;
@@ -294,8 +320,8 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       }
       return;
     }
-    const settled = await Promise.allSettled(
-      targets.map((item) => client.update(item.slug, { rotateToken: true })),
+    const settled = await runWithConcurrency(targets, DEFAULT_CONCURRENCY, (item) =>
+      client.update(item.slug, { rotateToken: true }),
     );
     const rotated: ShareAdminView[] = [];
     const failed: Array<{ slug: string; error: string }> = [];
@@ -386,7 +412,9 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       }
       return;
     }
-    const settled = await Promise.allSettled(expiredItems.map((item) => client.delete(item.slug)));
+    const settled = await runWithConcurrency(expiredItems, DEFAULT_CONCURRENCY, (item) =>
+      client.delete(item.slug),
+    );
     const deleted: Array<{ slug: string; deletedFiles: number }> = [];
     const failed: Array<{ slug: string; error: string }> = [];
     let totalFiles = 0;

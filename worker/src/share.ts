@@ -64,6 +64,16 @@ export function isExpired(record: Pick<ShareRecord, "expiresAt">, nowMs = Date.n
   return Date.parse(record.expiresAt) <= nowMs;
 }
 
+function isShareRecord(value: unknown): value is ShareRecord {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as ShareRecord).slug === "string" &&
+    typeof (value as ShareRecord).activeRev === "string" &&
+    typeof (value as ShareRecord).updatedAt === "string"
+  );
+}
+
 /** 基于 Cloudflare KV 的分享项存储 */
 export class ShareStore {
   constructor(private readonly kv: KVStore) {}
@@ -75,7 +85,7 @@ export class ShareStore {
   }
 
   async put(record: ShareRecord): Promise<void> {
-    await this.kv.put(`${KV_PREFIX}${record.slug}`, JSON.stringify(record));
+    await this.kv.put(`${KV_PREFIX}${record.slug}`, JSON.stringify(record), { metadata: record });
   }
 
   async delete(slug: string): Promise<void> {
@@ -99,14 +109,37 @@ export class ShareStore {
   }
 
   async list(): Promise<ShareRecord[]> {
-    const { keys } = await this.kv.list({ prefix: KV_PREFIX });
-    const raws = await Promise.all(keys.map((k) => this.kv.get(k.name)));
     const records: ShareRecord[] = [];
-    for (const raw of raws) {
-      if (raw) {
-        records.push(JSON.parse(raw) as ShareRecord);
+    const fallbackKeys: string[] = [];
+    let cursor: string | undefined;
+
+    for (;;) {
+      // eslint-disable-next-line no-await-in-loop -- KV cursor pagination is inherently sequential
+      const page = await this.kv.list(
+        cursor ? { prefix: KV_PREFIX, cursor } : { prefix: KV_PREFIX },
+      );
+      for (const entry of page.keys) {
+        if (isShareRecord(entry.metadata)) {
+          records.push(entry.metadata);
+        } else {
+          fallbackKeys.push(entry.name);
+        }
+      }
+      if (page.list_complete !== false || !page.cursor) {
+        break;
+      }
+      cursor = page.cursor;
+    }
+
+    if (fallbackKeys.length > 0) {
+      const raws = await Promise.all(fallbackKeys.map((name) => this.kv.get(name)));
+      for (const raw of raws) {
+        if (raw) {
+          records.push(JSON.parse(raw) as ShareRecord);
+        }
       }
     }
+
     records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return records;
   }

@@ -312,6 +312,112 @@ describe("assets", () => {
         expect(res.headers.get("Cache-Control")).toBe("private, no-store");
       }
     });
+
+    it("emits ETag and returns 304 Not Modified on matching If-None-Match (exact, weak, wildcard, comma-separated)", async () => {
+      const { bucket, store } = createMemoryR2();
+      const key = buildR2Key("demo", "r_1", "app.js");
+      store.set(key, {
+        body: "console.log(1)",
+        httpEtag: '"etag-123"',
+        httpMetadata: { contentType: "application/javascript; charset=utf-8" },
+      });
+      const record = makeRecord({ mode: "public" });
+
+      // Normal 200 emits ETag
+      const okRes = await serveAsset(bucket, record, "app.js", new Headers());
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get("ETag")).toBe('"etag-123"');
+      expect(await okRes.text()).toBe("console.log(1)");
+
+      // Matching If-None-Match variants all return 304 with empty body
+      const matchingHeaders = [
+        '"etag-123"',
+        'W/"etag-123"',
+        "*",
+        '"other-1", W/"etag-123", "other-2"',
+      ];
+      await Promise.all(
+        matchingHeaders.map(async (inm) => {
+          const res = await serveAsset(
+            bucket,
+            record,
+            "app.js",
+            new Headers({ "If-None-Match": inm }),
+          );
+          expect(res.status).toBe(304);
+          expect(res.headers.get("ETag")).toBe('"etag-123"');
+          expect(await res.text()).toBe("");
+        }),
+      );
+
+      // Non-matching If-None-Match returns 200 with full body
+      const missRes = await serveAsset(
+        bucket,
+        record,
+        "app.js",
+        new Headers({ "If-None-Match": '"different-etag"' }),
+      );
+      expect(missRes.status).toBe(200);
+      expect(missRes.headers.get("ETag")).toBe('"etag-123"');
+      expect(await missRes.text()).toBe("console.log(1)");
+    });
+
+    it("returns 304 Not Modified when R2 conditional get returns an object with undefined body", async () => {
+      const getOptionsSeen: Array<{ onlyIf?: Headers; range?: Headers } | undefined> = [];
+      const bucket: R2BucketLike = {
+        async get(_key, options) {
+          getOptionsSeen.push(options);
+          return {
+            body: undefined,
+            httpEtag: '"r2-cond-etag"',
+            httpMetadata: { contentType: "text/html; charset=utf-8" },
+          };
+        },
+        async put() {},
+        async delete() {},
+        async list() {
+          return { objects: [], truncated: false };
+        },
+      };
+
+      const reqHeaders = new Headers({ "If-Modified-Since": "Wed, 01 Jan 2026 00:00:00 GMT" });
+      const res = await serveAsset(bucket, makeRecord({ mode: "public" }), "", reqHeaders);
+      expect(res.status).toBe(304);
+      expect(res.headers.get("ETag")).toBe('"r2-cond-etag"');
+      expect(await res.text()).toBe("");
+      expect(getOptionsSeen).toEqual([{ onlyIf: reqHeaders }]);
+    });
+
+    it("returns 206 Partial Content with range headers when Range + obj.range + obj.size are present", async () => {
+      const getOptionsSeen: Array<{ onlyIf?: Headers; range?: Headers } | undefined> = [];
+      const bucket: R2BucketLike = {
+        async get(_key, options) {
+          getOptionsSeen.push(options);
+          return {
+            body: "0123456789",
+            size: 100,
+            httpEtag: '"video-etag"',
+            range: { offset: 10, length: 10 },
+            httpMetadata: { contentType: "application/octet-stream" },
+          };
+        },
+        async put() {},
+        async delete() {},
+        async list() {
+          return { objects: [], truncated: false };
+        },
+      };
+
+      const reqHeaders = new Headers({ Range: "bytes=10-19" });
+      const res = await serveAsset(bucket, makeRecord({ mode: "public" }), "clip.bin", reqHeaders);
+      expect(res.status).toBe(206);
+      expect(res.headers.get("Accept-Ranges")).toBe("bytes");
+      expect(res.headers.get("Content-Range")).toBe("bytes 10-19/100");
+      expect(res.headers.get("Content-Length")).toBe("10");
+      expect(res.headers.get("ETag")).toBe('"video-etag"');
+      expect(await res.text()).toBe("0123456789");
+      expect(getOptionsSeen).toEqual([{ onlyIf: reqHeaders, range: reqHeaders }]);
+    });
   });
 
   describe("deleteR2Prefix", () => {

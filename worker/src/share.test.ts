@@ -259,5 +259,148 @@ describe("share", () => {
       expect(await kv.get("visits:doomed")).toBeNull();
       expect(await store.getVisits("doomed")).toBe(0);
     });
+
+    it("passes { metadata: record } to kv.put on write", async () => {
+      const putCalls: Array<{ key: string; value: string; options?: { metadata?: unknown } }> = [];
+      const kv: KVStore = {
+        async get() {
+          return null;
+        },
+        async put(key, value, options) {
+          putCalls.push({ key, value, options });
+        },
+        async delete() {},
+        async list() {
+          return { keys: [] };
+        },
+      };
+      const store = new ShareStore(kv);
+      const record = makeRecord({ slug: "meta-demo", updatedAt: "2026-03-01T00:00:00.000Z" });
+
+      await store.put(record);
+
+      expect(putCalls).toEqual([
+        {
+          key: "share:meta-demo",
+          value: JSON.stringify(record),
+          options: { metadata: record },
+        },
+      ]);
+    });
+
+    it("reads metadata-backed records in list() with zero kv.get calls", async () => {
+      let getCalls = 0;
+      const older = makeRecord({ slug: "older", updatedAt: "2026-01-01T00:00:00.000Z" });
+      const newer = makeRecord({ slug: "newer", updatedAt: "2026-02-01T00:00:00.000Z" });
+      const kv: KVStore = {
+        async get() {
+          getCalls += 1;
+          return null;
+        },
+        async put() {},
+        async delete() {},
+        async list() {
+          return {
+            keys: [
+              { name: "share:older", metadata: older },
+              { name: "share:newer", metadata: newer },
+            ],
+            list_complete: true,
+          };
+        },
+      };
+
+      const store = new ShareStore(kv);
+      const listed = await store.list();
+
+      expect(listed).toEqual([newer, older]);
+      expect(getCalls).toBe(0);
+    });
+
+    it("mixes metadata-backed keys and legacy/malformed-metadata keys in list(), falling back to kv.get only for non-metadata keys", async () => {
+      const getKeys: string[] = [];
+      const metaRec = makeRecord({ slug: "meta-rec", updatedAt: "2026-03-01T00:00:00.000Z" });
+      const legacyRec = makeRecord({ slug: "legacy-rec", updatedAt: "2026-04-01T00:00:00.000Z" });
+      const badMetaRec = makeRecord({
+        slug: "bad-meta-rec",
+        updatedAt: "2026-02-01T00:00:00.000Z",
+      });
+
+      const values: Record<string, string> = {
+        "share:legacy-rec": JSON.stringify(legacyRec),
+        "share:bad-meta-rec": JSON.stringify(badMetaRec),
+      };
+
+      const kv: KVStore = {
+        async get(key) {
+          getKeys.push(key);
+          return values[key] ?? null;
+        },
+        async put() {},
+        async delete() {},
+        async list() {
+          return {
+            keys: [
+              { name: "share:meta-rec", metadata: metaRec },
+              { name: "share:legacy-rec" },
+              { name: "share:bad-meta-rec", metadata: { slug: "bad-meta-rec" } },
+            ],
+            list_complete: true,
+          };
+        },
+      };
+
+      const store = new ShareStore(kv);
+      const listed = await store.list();
+
+      expect(listed).toEqual([legacyRec, metaRec, badMetaRec]);
+      expect(getKeys).toEqual(["share:legacy-rec", "share:bad-meta-rec"]);
+    });
+
+    it("paginates across multiple kv.list() pages using cursor when list_complete is false", async () => {
+      const listCalls: Array<{ prefix?: string; cursor?: string } | undefined> = [];
+      const r1 = makeRecord({ slug: "s1", updatedAt: "2026-01-01T00:00:00.000Z" });
+      const r2 = makeRecord({ slug: "s2", updatedAt: "2026-03-01T00:00:00.000Z" });
+      const r3 = makeRecord({ slug: "s3", updatedAt: "2026-02-01T00:00:00.000Z" });
+
+      const kv: KVStore = {
+        async get() {
+          return null;
+        },
+        async put() {},
+        async delete() {},
+        async list(options) {
+          listCalls.push(options);
+          if (!options?.cursor) {
+            return {
+              keys: [{ name: "share:s1", metadata: r1 }],
+              list_complete: false,
+              cursor: "cur-1",
+            };
+          }
+          if (options.cursor === "cur-1") {
+            return {
+              keys: [{ name: "share:s2", metadata: r2 }],
+              list_complete: false,
+              cursor: "cur-2",
+            };
+          }
+          return {
+            keys: [{ name: "share:s3", metadata: r3 }],
+            list_complete: true,
+          };
+        },
+      };
+
+      const store = new ShareStore(kv);
+      const listed = await store.list();
+
+      expect(listed).toEqual([r2, r3, r1]);
+      expect(listCalls).toEqual([
+        { prefix: "share:" },
+        { prefix: "share:", cursor: "cur-1" },
+        { prefix: "share:", cursor: "cur-2" },
+      ]);
+    });
   });
 });

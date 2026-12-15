@@ -23,19 +23,33 @@ export function buildPublicCacheControl(resolvedPath: string, contentType: strin
   return "public, max-age=300";
 }
 
-/** 从 R2 读取静态资源并附加统一安全头 */
+function etagMatches(ifNoneMatch: string | null, httpEtag: string | undefined): boolean {
+  if (!ifNoneMatch || !httpEtag) return false;
+  const normalizedTarget = httpEtag.replace(/^W\//, "");
+  return ifNoneMatch
+    .split(",")
+    .map((part) => part.trim())
+    .some((tag) => tag === "*" || tag.replace(/^W\//, "") === normalizedTarget);
+}
+
+/** Serve static asset from R2 with security headers, conditional ETag (304), and Range (206) support */
 export async function serveAsset(
   bucket: R2BucketLike,
   record: ShareRecord,
   subPath: string,
+  requestHeaders?: Headers,
 ): Promise<Response> {
   const target = subPath === "" || subPath.endsWith("/") ? `${subPath}index.html` : subPath;
-  let obj = await bucket.get(buildR2Key(record.slug, record.activeRev, target));
+  const hasRange = Boolean(requestHeaders?.has("Range"));
+  const getOptions = requestHeaders
+    ? { onlyIf: requestHeaders, ...(hasRange ? { range: requestHeaders } : {}) }
+    : undefined;
+  let obj = await bucket.get(buildR2Key(record.slug, record.activeRev, target), getOptions);
   let resolvedPath = target;
 
-  // SPA 回退：未命中静态资源时返回 index.html
+  // SPA fallback: serve index.html when static asset is missing
   if (!obj && record.spa && target !== "index.html") {
-    obj = await bucket.get(buildR2Key(record.slug, record.activeRev, "index.html"));
+    obj = await bucket.get(buildR2Key(record.slug, record.activeRev, "index.html"), getOptions);
     resolvedPath = "index.html";
   }
 
@@ -53,6 +67,33 @@ export async function serveAsset(
   if (isPublic) {
     headers.set("Cache-Control", buildPublicCacheControl(resolvedPath, contentType));
   }
+  if (obj.httpEtag) {
+    headers.set("ETag", obj.httpEtag);
+  }
+
+  if (
+    etagMatches(requestHeaders?.get("If-None-Match") ?? null, obj.httpEtag) ||
+    obj.body === undefined
+  ) {
+    return new Response(null, { status: 304, headers });
+  }
+
+  if (
+    hasRange &&
+    obj.range &&
+    typeof obj.range.offset === "number" &&
+    typeof obj.range.length === "number" &&
+    typeof obj.size === "number" &&
+    obj.range.length > 0
+  ) {
+    const start = obj.range.offset;
+    const end = start + obj.range.length - 1;
+    headers.set("Accept-Ranges", "bytes");
+    headers.set("Content-Range", `bytes ${start}-${end}/${obj.size}`);
+    headers.set("Content-Length", String(obj.range.length));
+    return new Response(obj.body as BodyInit | null, { status: 206, headers });
+  }
+
   return new Response(obj.body as BodyInit | null, { status: 200, headers });
 }
 

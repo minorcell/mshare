@@ -173,7 +173,6 @@ export async function evaluateGate(
 
   const turnstile = options.turnstile ?? { state: "disabled" };
   const siteKey = turnstile.state === "enabled" ? turnstile.siteKey : undefined;
-  const expected = await decryptToken(record.encryptedToken, adminSecret);
   const url = new URL(request.url);
   const clientIp = getClientIp(request);
 
@@ -208,6 +207,7 @@ export async function evaluateGate(
       }
     }
 
+    const expected = await decryptToken(record.encryptedToken, adminSecret);
     const submitted = String(form.get("token") ?? "");
     if (timingSafeEqual(submitted, expected)) {
       const session = await signShareSession(
@@ -238,6 +238,7 @@ export async function evaluateGate(
         return { allowed: false, response: renderPasswordPage(record.slug, "ratelimit", siteKey) };
       }
 
+      const expected = await decryptToken(record.encryptedToken, adminSecret);
       if (timingSafeEqual(queryToken, expected)) {
         url.searchParams.delete("token");
         const session = await signShareSession(
@@ -264,6 +265,7 @@ export async function evaluateGate(
   // Verify signed slug-scoped session cookie; rate-limit invalid cookie attempts
   const cookieVal = parseCookie(request.headers.get("Cookie"), cookieNameFor(record.slug));
   if (cookieVal) {
+    const expected = await decryptToken(record.encryptedToken, adminSecret);
     const validSession = await verifyShareSession(
       cookieVal,
       record.slug,

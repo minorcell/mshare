@@ -79,6 +79,10 @@ export class MshareClient {
     return data.items;
   }
 
+  get(slug: string): Promise<ShareAdminView> {
+    return this.requestJson<ShareAdminView>(`/shares/${slug}`);
+  }
+
   update(slug: string, opts: UpdateOptions): Promise<ShareAdminView> {
     return this.requestJson<ShareAdminView>(`/shares/${slug}`, {
       method: "PATCH",

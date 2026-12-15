@@ -4,18 +4,25 @@
 
 export interface KVStore {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string): Promise<void>;
+  put(key: string, value: string, options?: { metadata?: unknown }): Promise<void>;
   delete(key: string): Promise<void>;
-  list(options?: { prefix?: string }): Promise<{ keys: Array<{ name: string }> }>;
+  list(options?: { prefix?: string; cursor?: string }): Promise<{
+    keys: Array<{ name: string; metadata?: unknown }>;
+    list_complete?: boolean;
+    cursor?: string;
+  }>;
 }
 
 export interface R2ObjectLike {
-  body: ReadableStream<Uint8Array> | Uint8Array | string | null;
+  body?: ReadableStream<Uint8Array> | Uint8Array | string | null;
+  size?: number;
+  httpEtag?: string;
+  range?: { offset?: number; length?: number };
   httpMetadata?: { contentType?: string };
 }
 
 export interface R2BucketLike {
-  get(key: string): Promise<R2ObjectLike | null>;
+  get(key: string, options?: { onlyIf?: Headers; range?: Headers }): Promise<R2ObjectLike | null>;
   put(
     key: string,
     value: ArrayBuffer | Uint8Array | string | ReadableStream<Uint8Array>,

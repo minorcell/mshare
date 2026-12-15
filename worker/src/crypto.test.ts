@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decryptToken,
   encryptToken,
@@ -226,6 +226,62 @@ describe("crypto", () => {
       );
       expect(await verifyShareSession(session, slug, "share-token-v2", adminSecret, 0)).toBe(false);
       expect(await verifyShareSession(session, slug, shareToken, "admin-secret-v2", 0)).toBe(false);
+    });
+  });
+
+  describe("CryptoKey cache reuse and eviction", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("reuses cached AES CryptoKey for repeated secrets and clears cache after exceeding 8 distinct secrets", async () => {
+      const importKeySpy = vi.spyOn(crypto.subtle, "importKey");
+      const firstSecret = "aes-cache-secret-0";
+
+      const cipher1 = await encryptToken("payload-1", firstSecret);
+      const plain1 = await decryptToken(cipher1, firstSecret);
+      expect(plain1).toBe("payload-1");
+      // Repeated encrypt + decrypt with the same secret imports the key only once
+      expect(importKeySpy).toHaveBeenCalledTimes(1);
+
+      // Fill cache with 9 more distinct secrets (> MAX_KEY_CACHE_SIZE = 8) to trigger eviction
+      for (let i = 1; i <= 9; i += 1) {
+        const s = `aes-cache-secret-${i}`;
+        // eslint-disable-next-line no-await-in-loop -- sequential eviction order
+        const c = await encryptToken(`val-${i}`, s);
+        // eslint-disable-next-line no-await-in-loop -- sequential verification
+        expect(await decryptToken(c, s)).toBe(`val-${i}`);
+      }
+
+      const callsAfterEviction = importKeySpy.mock.calls.length;
+      // Original secret was evicted when cache cleared, so using it again re-imports the key
+      expect(await decryptToken(cipher1, firstSecret)).toBe("payload-1");
+      expect(importKeySpy.mock.calls.length).toBe(callsAfterEviction + 1);
+    });
+
+    it("reuses cached HMAC CryptoKey for repeated secrets and clears cache after exceeding 8 distinct secrets", async () => {
+      const importKeySpy = vi.spyOn(crypto.subtle, "importKey");
+      const firstSecret = "hmac-cache-secret-0";
+      const exp = 1_800_000_000_000;
+
+      const session = await signAdminSession("adm-tok", firstSecret, exp);
+      expect(await verifyAdminSession(session, "adm-tok", firstSecret, exp - 1)).toBe(true);
+      // Repeated sign + verify with the same secret imports the key only once
+      expect(importKeySpy).toHaveBeenCalledTimes(1);
+
+      // Fill cache with 9 more distinct secrets (> MAX_KEY_CACHE_SIZE = 8) to trigger eviction
+      for (let i = 1; i <= 9; i += 1) {
+        const s = `hmac-cache-secret-${i}`;
+        // eslint-disable-next-line no-await-in-loop -- sequential eviction order
+        const tok = await signShareSession("slug-x", "share-tok", s, exp);
+        // eslint-disable-next-line no-await-in-loop -- sequential verification
+        expect(await verifyShareSession(tok, "slug-x", "share-tok", s, exp - 1)).toBe(true);
+      }
+
+      const callsAfterEviction = importKeySpy.mock.calls.length;
+      // Original secret was evicted when cache cleared, so verifying with it re-imports the key
+      expect(await verifyAdminSession(session, "adm-tok", firstSecret, exp - 1)).toBe(true);
+      expect(importKeySpy.mock.calls.length).toBe(callsAfterEviction + 1);
     });
   });
 });

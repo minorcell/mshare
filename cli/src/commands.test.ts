@@ -392,6 +392,67 @@ describe("cli commands", () => {
       expect(disableCommitBody?.indexable).toBe(false);
       expect(disableLines).not.toContain("Index:   indexable");
     });
+
+    it("bounds concurrent file uploads to at most 6 in-flight requests and propagates upload failures cleanly", async () => {
+      const dir = makeTempDir();
+      for (let i = 0; i < 12; i += 1) {
+        writeFileSync(join(dir, `file-${String(i).padStart(2, "0")}.txt`), `content-${i}`);
+      }
+
+      let inFlight = 0;
+      let maxInFlight = 0;
+      let uploadedCount = 0;
+
+      const boundedFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/commit")) {
+          return new Response(JSON.stringify(makeView({ slug: "demo" })), { status: 200 });
+        }
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        inFlight -= 1;
+        uploadedCount += 1;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      };
+
+      const lines: string[] = [];
+      await runCli(["deploy", dir, "--slug", "demo"], {
+        env: ENV,
+        fetchImpl: boundedFetch,
+        revGenerator: () => "r_pool",
+        stdout: (l) => lines.push(l),
+      });
+
+      expect(uploadedCount).toBe(12);
+      expect(maxInFlight).toBeLessThanOrEqual(6);
+      expect(maxInFlight).toBe(6);
+      expect(lines).toContain("发布成功 (12 个文件)");
+
+      // Upload failure propagates cleanly and does not call /commit
+      let commitCalled = false;
+      const failingFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/commit")) {
+          commitCalled = true;
+          return new Response(JSON.stringify(makeView()), { status: 200 });
+        }
+        if (url.endsWith("/file-07.txt")) {
+          return new Response("disk full", { status: 500 });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      };
+
+      await expect(
+        runCli(["deploy", dir, "--slug", "demo"], {
+          env: ENV,
+          fetchImpl: failingFetch,
+          revGenerator: () => "r_fail",
+          stdout: () => {},
+        }),
+      ).rejects.toThrow("上传文件 file-07.txt 失败 (500): disk full");
+      expect(commitCalled).toBe(false);
+    });
   });
 
   describe("list / info / rotate / update / revoke / delete / prune", () => {
@@ -436,13 +497,13 @@ describe("cli commands", () => {
       expect(JSON.parse(filteredLines[0]).items.map((x: ShareAdminView) => x.slug)).toEqual(["b"]);
     });
 
-    it("info 展示完整字段、支持 --json 并校验缺失与不存在", async () => {
+    it("info fetches single share via GET /api/shares/:slug, formats fields, supports --json, and handles missing slug", async () => {
       await expect(runCli(["info"], { env: ENV, stdout: () => {} })).rejects.toThrow(
         "用法: mshare info <slug>",
       );
 
-      const items = [
-        makeView({
+      const records: Record<string, ShareAdminView> = {
+        sec: makeView({
           slug: "sec",
           mode: "password",
           token: "pass-9",
@@ -450,19 +511,36 @@ describe("cli commands", () => {
           spa: true,
           indexable: false,
         }),
-        makeView({ slug: "pub", mode: "public", token: "", expiresAt: null, indexable: true }),
-      ];
-      const fetchItems: typeof fetch = async () =>
-        new Response(JSON.stringify({ items }), { status: 200 });
+        pub: makeView({
+          slug: "pub",
+          mode: "public",
+          token: "",
+          expiresAt: null,
+          indexable: true,
+        }),
+      };
+      const requestedUrls: string[] = [];
+      const fetchBySlug: typeof fetch = async (input) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        const match = /\/api\/shares\/([^/]+)$/.exec(url);
+        const view = match ? records[match[1]] : undefined;
+        if (!view) {
+          return new Response(JSON.stringify({ error: "not_found", message: "分享项不存在" }), {
+            status: 404,
+          });
+        }
+        return new Response(JSON.stringify(view), { status: 200 });
+      };
 
       await expect(
-        runCli(["info", "missing"], { env: ENV, fetchImpl: fetchItems, stdout: () => {} }),
-      ).rejects.toThrow("分享项不存在: missing");
+        runCli(["info", "missing"], { env: ENV, fetchImpl: fetchBySlug, stdout: () => {} }),
+      ).rejects.toThrow(/请求失败 \(404\)/);
 
       const secLines: string[] = [];
       await runCli(["info", "sec"], {
         env: ENV,
-        fetchImpl: fetchItems,
+        fetchImpl: fetchBySlug,
         stdout: (l) => secLines.push(l),
       });
       expect(secLines).toContain("Slug:      sec");
@@ -474,7 +552,7 @@ describe("cli commands", () => {
       const pubLines: string[] = [];
       await runCli(["info", "pub"], {
         env: ENV,
-        fetchImpl: fetchItems,
+        fetchImpl: fetchBySlug,
         stdout: (l) => pubLines.push(l),
       });
       expect(pubLines.some((l) => l.startsWith("Token:"))).toBe(false);
@@ -484,10 +562,16 @@ describe("cli commands", () => {
       const jsonLines: string[] = [];
       await runCli(["info", "sec", "--json"], {
         env: ENV,
-        fetchImpl: fetchItems,
+        fetchImpl: fetchBySlug,
         stdout: (l) => jsonLines.push(l),
       });
       expect(JSON.parse(jsonLines[0]).visits).toBe(12);
+      expect(requestedUrls).toEqual([
+        "https://share.example.com/api/shares/missing",
+        "https://share.example.com/api/shares/sec",
+        "https://share.example.com/api/shares/pub",
+        "https://share.example.com/api/shares/sec",
+      ]);
     });
 
     it("rotate 支持单个轮换、password 输出、--all 批量轮换、空目标与部分失败", async () => {
