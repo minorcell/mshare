@@ -636,6 +636,129 @@ describe("admin", () => {
       );
       expect(badPath.status).toBe(400);
     });
+
+    it("streams request.body directly to R2 when Content-Length is known and uses uploaded.size or parsedLength", async () => {
+      const { env } = createTestEnv();
+      const recordedBodies: Array<unknown> = [];
+      let putReturnValue: { size?: number } | undefined = { size: 42 };
+
+      env.ASSETS_R2 = {
+        ...env.ASSETS_R2,
+        async put(_key, value) {
+          recordedBodies.push(value);
+          return putReturnValue as unknown as void;
+        },
+      };
+
+      const payload = new TextEncoder().encode("streaming-body-content");
+
+      // Case 1: R2 put returns { size } -> response uses uploaded.size
+      const resWithR2Size = await handleAdminRequest(
+        authRequest("/shares/demo/revisions/r_1/files/bundle.js", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/javascript",
+            "Content-Length": String(payload.byteLength),
+          },
+          body: payload,
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(resWithR2Size.status).toBe(200);
+      expect(await resWithR2Size.json()).toEqual({
+        ok: true,
+        key: "releases/demo/r_1/bundle.js",
+        size: 42,
+      });
+      expect(recordedBodies[0]).toBeInstanceOf(ReadableStream);
+
+      // Case 2: R2 put returns undefined -> response falls back to parsedLength
+      putReturnValue = undefined;
+      const resFallbackLength = await handleAdminRequest(
+        authRequest("/shares/demo/revisions/r_1/files/bundle2.js", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/javascript",
+            "Content-Length": String(payload.byteLength),
+          },
+          body: payload,
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(resFallbackLength.status).toBe(200);
+      expect(await resFallbackLength.json()).toEqual({
+        ok: true,
+        key: "releases/demo/r_1/bundle2.js",
+        size: payload.byteLength,
+      });
+      expect(recordedBodies[1]).toBeInstanceOf(ReadableStream);
+    });
+
+    it("falls back to request.arrayBuffer() when Content-Length is omitted, invalid, or body is null", async () => {
+      const { env } = createTestEnv();
+      const recordedBodies: Array<unknown> = [];
+
+      env.ASSETS_R2 = {
+        ...env.ASSETS_R2,
+        async put(_key, value) {
+          recordedBodies.push(value);
+        },
+      };
+
+      // Omitted Content-Length
+      const resNoLength = await handleAdminRequest(
+        authRequest("/shares/demo/revisions/r_1/files/no-len.txt", {
+          method: "PUT",
+          body: "hello",
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(resNoLength.status).toBe(200);
+      expect(await resNoLength.json()).toEqual({
+        ok: true,
+        key: "releases/demo/r_1/no-len.txt",
+        size: 5,
+      });
+      expect(recordedBodies[0]).toBeInstanceOf(ArrayBuffer);
+
+      // Invalid Content-Length (negative)
+      const resInvalidLength = await handleAdminRequest(
+        authRequest("/shares/demo/revisions/r_1/files/bad-len.txt", {
+          method: "PUT",
+          headers: { "Content-Length": "-5" },
+          body: "world!",
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(resInvalidLength.status).toBe(200);
+      expect(await resInvalidLength.json()).toEqual({
+        ok: true,
+        key: "releases/demo/r_1/bad-len.txt",
+        size: 6,
+      });
+      expect(recordedBodies[1]).toBeInstanceOf(ArrayBuffer);
+
+      // Null request body even with Content-Length: 0
+      const resNullBody = await handleAdminRequest(
+        authRequest("/shares/demo/revisions/r_1/files/empty.txt", {
+          method: "PUT",
+          headers: { "Content-Length": "0" },
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(resNullBody.status).toBe(200);
+      expect(await resNullBody.json()).toEqual({
+        ok: true,
+        key: "releases/demo/r_1/empty.txt",
+        size: 0,
+      });
+      expect(recordedBodies[2]).toBeInstanceOf(ArrayBuffer);
+    });
   });
 
   describe("提交发布 POST /shares/:slug/commit", () => {

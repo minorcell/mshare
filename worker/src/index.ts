@@ -197,7 +197,7 @@ export async function handleFetch(
     }
   }
 
-  return serveAsset(env.ASSETS_R2, record, subPath);
+  return serveAsset(env.ASSETS_R2, record, subPath, request.headers);
 }
 
 export async function handleScheduled(env: Env, nowMs = Date.now()): Promise<void> {

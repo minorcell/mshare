@@ -22,6 +22,10 @@ export function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+const MAX_KEY_CACHE_SIZE = 8;
+const aesKeyCache = new Map<string, Promise<CryptoKey>>();
+const hmacKeyCache = new Map<string, Promise<CryptoKey>>();
+
 function assertSecret(secret: string): void {
   if (!secret || !secret.trim()) {
     throw new Error("ADMIN_SECRET is required");
@@ -30,8 +34,18 @@ function assertSecret(secret: string): void {
 
 async function deriveAesKey(secret: string): Promise<CryptoKey> {
   assertSecret(secret);
-  const digest = await crypto.subtle.digest("SHA-256", textEncoder.encode(secret));
-  return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  const cached = aesKeyCache.get(secret);
+  if (cached) return cached;
+  if (aesKeyCache.size >= MAX_KEY_CACHE_SIZE) {
+    aesKeyCache.clear();
+  }
+  const keyPromise = crypto.subtle
+    .digest("SHA-256", textEncoder.encode(secret))
+    .then((digest) =>
+      crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]),
+    );
+  aesKeyCache.set(secret, keyPromise);
+  return keyPromise;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -73,15 +87,26 @@ export async function decryptToken(payload: string, secret: string): Promise<str
   return textDecoder.decode(decrypted);
 }
 
-async function computeHmacHex(payload: string, secret: string): Promise<string> {
+async function deriveHmacKey(secret: string): Promise<CryptoKey> {
   assertSecret(secret);
-  const key = await crypto.subtle.importKey(
+  const cached = hmacKeyCache.get(secret);
+  if (cached) return cached;
+  if (hmacKeyCache.size >= MAX_KEY_CACHE_SIZE) {
+    hmacKeyCache.clear();
+  }
+  const keyPromise = crypto.subtle.importKey(
     "raw",
     textEncoder.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
   );
+  hmacKeyCache.set(secret, keyPromise);
+  return keyPromise;
+}
+
+async function computeHmacHex(payload: string, secret: string): Promise<string> {
+  const key = await deriveHmacKey(secret);
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, textEncoder.encode(payload)));
   return Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
 }

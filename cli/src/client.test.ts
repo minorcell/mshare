@@ -85,4 +85,25 @@ describe("MshareClient", () => {
     expect(await client.delete("demo")).toEqual({ ok: true, slug: "demo", deletedFiles: 2 });
     await expect(client.list()).rejects.toThrow("请求失败 (401): unauthorized");
   });
+
+  it("get(slug) requests GET /api/shares/:slug and propagates HTTP errors", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(SAMPLE_VIEW), { status: 200 }))
+      .mockResolvedValueOnce(new Response("not found", { status: 404 }));
+
+    const client = new MshareClient(CFG, fetchMock);
+    expect(await client.get("demo")).toEqual(SAMPLE_VIEW);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "https://share.example.com/api/shares/demo",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer admin-secret-token",
+        }),
+      }),
+    );
+
+    await expect(client.get("missing")).rejects.toThrow("请求失败 (404): not found");
+  });
 });

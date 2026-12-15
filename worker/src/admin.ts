@@ -254,11 +254,24 @@ export async function handleAdminRequest(
       return jsonResponse({ error: "invalid_input", message: "参数不合法" }, 400);
     }
     const contentType = request.headers.get("Content-Type") || guessContentType(relPath);
-    const body = await request.arrayBuffer();
-    await env.ASSETS_R2.put(buildR2Key(slug, rev, relPath), body, {
-      httpMetadata: { contentType },
-    });
-    return jsonResponse({ ok: true, key: buildR2Key(slug, rev, relPath), size: body.byteLength });
+    const key = buildR2Key(slug, rev, relPath);
+    const rawContentLength = request.headers.get("Content-Length");
+    const parsedLength = rawContentLength !== null ? Number(rawContentLength) : Number.NaN;
+    const hasKnownLength = Number.isInteger(parsedLength) && parsedLength >= 0;
+    let size: number;
+    if (request.body && hasKnownLength) {
+      const uploaded = (await env.ASSETS_R2.put(key, request.body, {
+        httpMetadata: { contentType },
+      })) as { size?: number } | null | undefined;
+      size = typeof uploaded?.size === "number" ? uploaded.size : parsedLength;
+    } else {
+      const body = await request.arrayBuffer();
+      await env.ASSETS_R2.put(key, body, {
+        httpMetadata: { contentType },
+      });
+      size = body.byteLength;
+    }
+    return jsonResponse({ ok: true, key, size });
   }
 
   // POST /api/shares/:slug/commit

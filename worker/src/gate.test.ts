@@ -834,5 +834,39 @@ describe("gate", () => {
         assertGateHtmlSecurityHeaders(res.response);
       }
     });
+
+    it("skips decryptToken for unauthenticated requests without cookie, ?token=, or POST _unlock", async () => {
+      const brokenCipherRecord = await createRecord({
+        mode: "token",
+        encryptedToken: "not-valid-cipher",
+      });
+
+      const rootRes = await evaluateGate(
+        new Request("https://share.example.com/my-demo/"),
+        brokenCipherRecord,
+        "",
+        ADMIN_SECRET,
+        NOW_MS,
+      );
+      expect(rootRes.allowed).toBe(false);
+      if (!rootRes.allowed) {
+        expect(rootRes.response.status).toBe(401);
+        assertGateHtmlSecurityHeaders(rootRes.response);
+      }
+
+      const assetRes = await evaluateGate(
+        new Request("https://share.example.com/my-demo/app.js"),
+        brokenCipherRecord,
+        "app.js",
+        ADMIN_SECRET,
+        NOW_MS,
+      );
+      expect(assetRes.allowed).toBe(false);
+      if (!assetRes.allowed) {
+        expect(assetRes.response.status).toBe(401);
+        assertPlainTextSecurityHeaders(assetRes.response);
+        expect(await assetRes.response.text()).toBe("Unauthorized");
+      }
+    });
   });
 });
