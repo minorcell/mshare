@@ -165,7 +165,7 @@ describe("admin", () => {
       expect(bad2.headers.get("Retry-After")).toBe("60");
       expect(await bad2.json()).toEqual({
         error: "rate_limited",
-        message: "请求过于频繁，请稍后再试",
+        message: "Too many requests. Please try again later.",
       });
     });
   });
@@ -275,7 +275,7 @@ describe("admin", () => {
       expect(res.headers.get("Set-Cookie")).toBeNull();
       expect(await res.json()).toEqual({
         error: "rate_limited",
-        message: "请求过于频繁，请稍后再试",
+        message: "Too many requests. Please try again later.",
       });
     });
 
@@ -294,7 +294,7 @@ describe("admin", () => {
       expect(badJson.status).toBe(400);
       expect(await badJson.json()).toEqual({
         error: "invalid_input",
-        message: "请求体格式无效",
+        message: "Invalid request body.",
       });
 
       await Promise.all(
@@ -531,7 +531,10 @@ describe("admin", () => {
         csrfRequests.map(async (req) => {
           const res = await handleAdminRequest(req, env, NOW_MS + 1000);
           expect(res.status).toBe(403);
-          expect(await res.json()).toEqual({ error: "forbidden", message: "拒绝跨站请求" });
+          expect(await res.json()).toEqual({
+            error: "forbidden",
+            message: "Cross-origin request rejected.",
+          });
         }),
       );
 
@@ -1241,7 +1244,10 @@ describe("admin", () => {
         NOW_MS,
       );
       expect(csrfRes.status).toBe(403);
-      expect(await csrfRes.json()).toEqual({ error: "forbidden", message: "拒绝跨站请求" });
+      expect(await csrfRes.json()).toEqual({
+        error: "forbidden",
+        message: "Cross-origin request rejected.",
+      });
       expect(kvMap.has("share:expired-old")).toBe(true);
       expect(r2Map.size).toBe(4);
 

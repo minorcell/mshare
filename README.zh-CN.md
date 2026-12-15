@@ -87,7 +87,7 @@ mshare deploy ./q4-report.html --slug q4-report
 
 > Worker 代码、R2 静态资源、KV 元数据与加密密钥全部留在你自己的 Cloudflare 账号中，个人与小团队日常使用在免费额度内即可满足。
 
-前置要求：拥有 Cloudflare 账号（已开通 R2）、Node.js 20+，以及已登录的 [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/)（执行过 `wrangler login`）。
+前置要求：拥有 Cloudflare 账号（已在控制台开通 R2，免费额度可用，首次开启 R2 可能需要绑定支付方式）、Node.js 20+，以及已登录的 [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/)（执行过 `wrangler login`）。
 
 ### 方式一：让 AI Agent 帮你自部署（推荐）
 
@@ -115,6 +115,7 @@ wrangler kv namespace create SHARES_KV
 wrangler r2 bucket create mshare-assets
 
 # 2. 复制配置模板并填入你的域名与 KV id
+#    （暂无闲置域名时，可将 "workers_dev" 改为 true 并删去 "routes"，先用 *.workers.dev 尝鲜）
 cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. 写入管理员口令与对称加密密钥（仅保存在 Cloudflare Secrets）
@@ -140,8 +141,9 @@ pnpm deploy:worker
 
 ```bash
 # 安装并登录你自部署的网关（配置保存在 ~/.config/mshare/config.json）
+# 若配置了独立管理域 ADMIN_HOST，请改填 https://admin.share.example.com
 npm install -g @minorcell/mshare
-mshare login --url https://admin.share.example.com --token <ADMIN_TOKEN>
+mshare login --url https://share.example.com --token <ADMIN_TOKEN>
 
 # 发布目录或单文件 HTML（默认 token 模式 + 7 天自动过期）
 mshare deploy ./dist --slug demo --ttl 7d

@@ -63,7 +63,7 @@ describe("cli commands", () => {
     it("help / --help / -h 输出详细用法，默认使用 console.log", async () => {
       const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
       await runCli(["help"]);
-      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("用法: mshare <command>"));
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("Usage: mshare <command>"));
 
       const lines: string[] = [];
       await runCli(["--help"], { stdout: (l) => lines.push(l) });
@@ -71,6 +71,13 @@ describe("cli commands", () => {
       expect(lines).toHaveLength(2);
       expect(lines[0]).toContain("prune");
       expect(lines[0]).toContain("rotate");
+    });
+
+    it("CLI --help output contains no CJK characters", async () => {
+      const lines: string[] = [];
+      await runCli(["--help"], { stdout: (l) => lines.push(l) });
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).not.toMatch(/[\u4e00-\u9fff]/);
     });
 
     it("--version / -v / version 输出版本号", async () => {
@@ -85,7 +92,7 @@ describe("cli commands", () => {
 
     it("未知命令抛出错误", async () => {
       await expect(runCli(["unknown"], { env: ENV, stdout: () => {} })).rejects.toThrow(
-        "未知命令: unknown",
+        "Unknown command: unknown",
       );
     });
   });
@@ -106,17 +113,17 @@ describe("cli commands", () => {
         baseUrl: "https://a.example.com",
         adminToken: "tok-a",
       });
-      expect(lines[0]).toBe("已保存网关配置: https://a.example.com");
+      expect(lines[0]).toBe("Saved gateway config: https://a.example.com");
 
       // 校验失败时不覆盖已有配置
       await expect(
         runCli(["login", "https://bad.example.com", "wrong-tok"], {
           configPath: cfgPath,
           fetchImpl: async () =>
-            new Response(JSON.stringify({ message: "管理员口令无效" }), { status: 401 }),
+            new Response(JSON.stringify({ message: "Invalid admin token." }), { status: 401 }),
           stdout: () => {},
         }),
-      ).rejects.toThrow("网关校验失败");
+      ).rejects.toThrow("Gateway verification failed");
       expect(loadConfig(cfgPath, {})).toEqual({
         baseUrl: "https://a.example.com",
         adminToken: "tok-a",
@@ -135,7 +142,7 @@ describe("cli commands", () => {
       // --url 未带值被解析为布尔 true，触发 getStringFlag 返回 undefined 并抛错
       await expect(
         runCli(["login", "--url", "--token", "tok-c"], { configPath: cfgPath, stdout: () => {} }),
-      ).rejects.toThrow("用法: mshare login");
+      ).rejects.toThrow("Usage: mshare login");
     });
 
     it("whoami 输出文本与 JSON 状态，logout 清理配置", async () => {
@@ -154,7 +161,7 @@ describe("cli commands", () => {
       expect(lines).toEqual([
         "URL:     https://share.example.com",
         "Source:  file",
-        "Status:  ok (1 个分享项)",
+        "Status:  ok (1 shares)",
       ]);
 
       const jsonLines: string[] = [];
@@ -174,7 +181,10 @@ describe("cli commands", () => {
       const logoutLines: string[] = [];
       await runCli(["logout"], { configPath: cfgPath, stdout: (l) => logoutLines.push(l) });
       await runCli(["logout"], { configPath: cfgPath, stdout: (l) => logoutLines.push(l) });
-      expect(logoutLines).toEqual(["已清除本地网关配置", "未找到本地网关配置"]);
+      expect(logoutLines).toEqual([
+        "Removed local gateway config.",
+        "No local gateway config found.",
+      ]);
     });
   });
 
@@ -182,11 +192,11 @@ describe("cli commands", () => {
     it("校验必填参数与非空目录", async () => {
       const emptyDir = makeTempDir();
       await expect(runCli(["deploy"], { env: ENV, stdout: () => {} })).rejects.toThrow(
-        "用法: mshare deploy",
+        "Usage: mshare deploy",
       );
       await expect(
         runCli(["deploy", emptyDir, "--slug", "demo"], { env: ENV, stdout: () => {} }),
-      ).rejects.toThrow("目录下没有可上传的静态文件");
+      ).rejects.toThrow("No uploadable static files found in:");
     });
 
     it("上传文件并提交，支持 --public、默认 rev 生成器与永久有效期展示", async () => {
@@ -227,7 +237,7 @@ describe("cli commands", () => {
       expect(commitBody.rev).toMatch(/^r_[0-9a-f]{8}$/);
       expect(commitBody.mode).toBe("public");
       expect(commitBody.spa).toBe(true);
-      expect(lines).toContain("发布成功 (2 个文件)");
+      expect(lines).toContain("Deployed (2 files)");
       expect(lines).toContain("Expires: never");
     });
 
@@ -427,7 +437,7 @@ describe("cli commands", () => {
       expect(uploadedCount).toBe(12);
       expect(maxInFlight).toBeLessThanOrEqual(6);
       expect(maxInFlight).toBe(6);
-      expect(lines).toContain("发布成功 (12 个文件)");
+      expect(lines).toContain("Deployed (12 files)");
 
       // Upload failure propagates cleanly and does not call /commit
       let commitCalled = false;
@@ -450,7 +460,7 @@ describe("cli commands", () => {
           revGenerator: () => "r_fail",
           stdout: () => {},
         }),
-      ).rejects.toThrow("上传文件 file-07.txt 失败 (500): disk full");
+      ).rejects.toThrow("Failed to upload file-07.txt (500): disk full");
       expect(commitCalled).toBe(false);
     });
   });
@@ -459,7 +469,7 @@ describe("cli commands", () => {
     it("list 处理空列表、状态过滤、非法过滤与 --json", async () => {
       await expect(
         runCli(["list", "--status", "bogus"], { env: ENV, stdout: () => {} }),
-      ).rejects.toThrow("无效状态过滤: bogus");
+      ).rejects.toThrow("Invalid status filter: bogus");
 
       const emptyLines: string[] = [];
       await runCli(["list"], {
@@ -467,7 +477,7 @@ describe("cli commands", () => {
         fetchImpl: async () => new Response(JSON.stringify({ items: [] }), { status: 200 }),
         stdout: (l) => emptyLines.push(l),
       });
-      expect(emptyLines).toEqual(["暂无分享项"]);
+      expect(emptyLines).toEqual(["No shares found."]);
 
       const items = [
         makeView({ slug: "a", enabled: true, expired: false, expiresAt: null }),
@@ -499,7 +509,7 @@ describe("cli commands", () => {
 
     it("info fetches single share via GET /api/shares/:slug, formats fields, supports --json, and handles missing slug", async () => {
       await expect(runCli(["info"], { env: ENV, stdout: () => {} })).rejects.toThrow(
-        "用法: mshare info <slug>",
+        "Usage: mshare info <slug>",
       );
 
       const records: Record<string, ShareAdminView> = {
@@ -526,7 +536,7 @@ describe("cli commands", () => {
         const match = /\/api\/shares\/([^/]+)$/.exec(url);
         const view = match ? records[match[1]] : undefined;
         if (!view) {
-          return new Response(JSON.stringify({ error: "not_found", message: "分享项不存在" }), {
+          return new Response(JSON.stringify({ error: "not_found", message: "Share not found." }), {
             status: 404,
           });
         }
@@ -535,7 +545,7 @@ describe("cli commands", () => {
 
       await expect(
         runCli(["info", "missing"], { env: ENV, fetchImpl: fetchBySlug, stdout: () => {} }),
-      ).rejects.toThrow(/请求失败 \(404\)/);
+      ).rejects.toThrow(/Request failed \(404\)/);
 
       const secLines: string[] = [];
       await runCli(["info", "sec"], {
@@ -576,7 +586,7 @@ describe("cli commands", () => {
 
     it("rotate 支持单个轮换、password 输出、--all 批量轮换、空目标与部分失败", async () => {
       await expect(runCli(["rotate"], { env: ENV, stdout: () => {} })).rejects.toThrow(
-        "用法: mshare rotate <slug> | --all",
+        "Usage: mshare rotate <slug> | --all",
       );
 
       // 单个 token 模式与 --json
@@ -587,7 +597,7 @@ describe("cli commands", () => {
           new Response(JSON.stringify(makeView({ slug: "demo", token: "new-t" })), { status: 200 }),
         stdout: (l) => singleLines.push(l),
       });
-      expect(singleLines).toEqual(["已轮换 demo: https://share.example.com/demo/?token=tok-1"]);
+      expect(singleLines).toEqual(["Rotated demo: https://share.example.com/demo/?token=tok-1"]);
 
       const singlePassLines: string[] = [];
       await runCli(["rotate", "sec"], {
@@ -607,7 +617,7 @@ describe("cli commands", () => {
         stdout: (l) => singlePassLines.push(l),
       });
       expect(singlePassLines).toEqual([
-        "已轮换 sec: https://share.example.com/sec/",
+        "Rotated sec: https://share.example.com/sec/",
         "Token: new-pass",
       ]);
 
@@ -637,7 +647,7 @@ describe("cli commands", () => {
         fetchImpl: noTargetFetch,
         stdout: (l) => emptyRot.push(l),
       });
-      expect(emptyRot).toEqual(["没有可轮换口令的在线受控分享项"]);
+      expect(emptyRot).toEqual(["No active protected shares to rotate."]);
 
       const emptyRotJson: string[] = [];
       await runCli(["rotate", "--all", "--json"], {
@@ -679,8 +689,8 @@ describe("cli commands", () => {
           fetchImpl: allFetch,
           stdout: (l) => allLines.push(l),
         }),
-      ).rejects.toThrow(/部分分享项轮换失败: bad \(.*boom/);
-      expect(allLines[0]).toContain("已轮换 t1:");
+      ).rejects.toThrow(/Failed to rotate some shares: bad \(.*boom/);
+      expect(allLines[0]).toContain("Rotated t1:");
       expect(allLines[1]).toContain("(token: p-new)");
 
       // --all 全部成功且 --json
@@ -702,7 +712,7 @@ describe("cli commands", () => {
 
     it("update 校验必填 slug、输出 password 口令并支持 --json", async () => {
       await expect(runCli(["update"], { env: ENV, stdout: () => {} })).rejects.toThrow(
-        "用法: mshare update",
+        "Usage: mshare update",
       );
 
       const bodies: Array<Record<string, unknown>> = [];
@@ -761,10 +771,10 @@ describe("cli commands", () => {
 
     it("revoke 与 delete 校验必填 slug 并输出操作结果", async () => {
       await expect(runCli(["revoke"], { env: ENV, stdout: () => {} })).rejects.toThrow(
-        "用法: mshare revoke <slug>",
+        "Usage: mshare revoke <slug>",
       );
       await expect(runCli(["delete"], { env: ENV, stdout: () => {} })).rejects.toThrow(
-        "用法: mshare delete <slug>",
+        "Usage: mshare delete <slug>",
       );
 
       const lines: string[] = [];
@@ -774,7 +784,7 @@ describe("cli commands", () => {
           new Response(JSON.stringify(makeView({ enabled: false })), { status: 200 }),
         stdout: (l) => lines.push(l),
       });
-      expect(lines[0]).toBe("已下线 demo");
+      expect(lines[0]).toBe("Revoked demo");
 
       await runCli(["delete", "demo"], {
         env: ENV,
@@ -784,7 +794,7 @@ describe("cli commands", () => {
           }),
         stdout: (l) => lines.push(l),
       });
-      expect(lines[1]).toBe("已删除 demo（清理 5 个静态文件）");
+      expect(lines[1]).toBe("Deleted demo (5 files removed)");
     });
 
     it("prune 支持空列表、--dry-run、正式清理、--json 与部分失败", async () => {
@@ -797,7 +807,7 @@ describe("cli commands", () => {
         fetchImpl: noExpFetch,
         stdout: (l) => emptyText.push(l),
       });
-      expect(emptyText).toEqual(["没有已过期的分享项"]);
+      expect(emptyText).toEqual(["No expired shares found."]);
 
       const emptyJson: string[] = [];
       await runCli(["prune", "--json"], {
@@ -837,7 +847,7 @@ describe("cli commands", () => {
         fetchImpl: expFetch,
         stdout: (l) => dryText.push(l),
       });
-      expect(dryText).toEqual(["待清理 2 个已过期分享项: exp-1, exp-2"]);
+      expect(dryText).toEqual(["Would prune 2 expired shares: exp-1, exp-2"]);
 
       const dryJson: string[] = [];
       await runCli(["prune", "--dry-run", "--json"], {
@@ -851,8 +861,8 @@ describe("cli commands", () => {
       const failText: string[] = [];
       await expect(
         runCli(["prune"], { env: ENV, fetchImpl: expFetch, stdout: (l) => failText.push(l) }),
-      ).rejects.toThrow(/部分过期分享项清理失败: exp-2 \(.*r2 fail/);
-      expect(failText).toEqual(["已清理 1 个已过期分享项（共删除 4 个静态文件）"]);
+      ).rejects.toThrow(/Failed to prune some expired shares: exp-2 \(.*r2 fail/);
+      expect(failText).toEqual(["Pruned 1 expired shares (4 files removed)"]);
 
       // all succeed with --json
       const okPruneFetch: typeof fetch = async (input) => {
@@ -892,7 +902,7 @@ describe("cli commands", () => {
           fetchImpl: allFailFetch,
           stdout: (l) => zeroDelText.push(l),
         }),
-      ).rejects.toThrow(/部分过期分享项清理失败: exp-2 \(.*r2 fail/);
+      ).rejects.toThrow(/Failed to prune some expired shares: exp-2 \(.*r2 fail/);
       expect(zeroDelText).toEqual([]);
     });
 

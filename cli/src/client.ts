@@ -47,7 +47,7 @@ export class MshareClient {
     });
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(`请求失败 (${res.status}): ${text}`);
+      throw new Error(`Request failed (${res.status}): ${text}`);
     }
     return (await res.json()) as T;
   }
@@ -63,7 +63,7 @@ export class MshareClient {
     );
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(`上传文件 ${file.relativePath} 失败 (${res.status}): ${text}`);
+      throw new Error(`Failed to upload ${file.relativePath} (${res.status}): ${text}`);
     }
   }
 

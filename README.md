@@ -87,7 +87,7 @@ mshare deploy ./q4-report.html --slug q4-report
 
 > Everything — Worker code, R2 static assets, KV metadata, and encryption secrets — stays inside your own Cloudflare account. Personal and small-team usage fits comfortably within Cloudflare's free tier.
 
-Prerequisites: a Cloudflare account with R2 enabled, Node.js 20+, and [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/) signed in (`wrangler login`).
+Prerequisites: a Cloudflare account with R2 enabled in the Dashboard (free tier supported; Cloudflare may ask to link a payment method to activate R2), Node.js 20+, and [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/) signed in (`wrangler login`).
 
 ### Option 1: Let an AI Agent Deploy It for You (Recommended)
 
@@ -115,6 +115,7 @@ wrangler kv namespace create SHARES_KV
 wrangler r2 bucket create mshare-assets
 
 # 2. Copy the config template and fill in your domain & KV id
+#    (No custom domain yet? Set "workers_dev": true and remove "routes" to try it on *.workers.dev)
 cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. Set admin token and symmetric encryption secret (stored only in Cloudflare Secrets)
@@ -140,8 +141,9 @@ pnpm deploy:worker
 
 ```bash
 # Install and sign in to your self-hosted gateway (saved to ~/.config/mshare/config.json)
+# Use https://admin.share.example.com if you configured ADMIN_HOST for origin isolation
 npm install -g @minorcell/mshare
-mshare login --url https://admin.share.example.com --token <ADMIN_TOKEN>
+mshare login --url https://share.example.com --token <ADMIN_TOKEN>
 
 # Publish a file or folder (defaults to token mode + 7d TTL)
 mshare deploy ./dist --slug demo --ttl 7d

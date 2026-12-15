@@ -17,24 +17,24 @@ export interface CliRuntimeDeps {
 
 type ShareStatus = "active" | "expired" | "disabled";
 
-const HELP_TEXT = `用法: mshare <command> [选项]
+const HELP_TEXT = `Usage: mshare <command> [options]
 
-命令:
-  login --url <url> --token <token> [--skip-verify]   保存并校验网关配置
-  whoami [--json]                                     查看当前登录状态与配置来源
-  logout                                              删除本地网关配置
-  deploy <path> --slug <name> [选项]                  发布目录或单文件 HTML
+Commands:
+  login --url <url> --token <token> [--skip-verify]   Save and verify gateway config
+  whoami [--json]                                     Show active gateway and auth status
+  logout                                              Remove local gateway config
+  deploy <path> --slug <name> [options]               Publish a directory or single HTML file
     --mode token|password|public  --public  --indexable  --no-indexable  --ttl 7d  --spa  --token <t>  --rotate-token  --json
-  list [--status active|expired|disabled] [--json]    查看全部分享项
-  info <slug> [--json]                                查看单个分享项完整详情与口令
-  update <slug> [选项]                                更新模式、有效期、口令或重新启用
+  list [--status active|expired|disabled] [--json]    List all shares
+  info <slug> [--json]                                Inspect a share's details and token
+  update <slug> [options]                             Update mode, TTL, token, or re-enable
     --mode <m>  --ttl <t>  --token <t>  --rotate-token  --enable  --spa  --indexable  --no-indexable  --json
-  rotate <slug> | --all [--json]                      滚动单个或全部在线受控分享口令
-  revoke <slug>                                       立即下线分享项（返回 410）
-  delete <slug>                                       彻底删除 KV 元数据与 R2 文件
-  prune [--dry-run] [--json]                          批量清理全部已过期分享项
-  --version, -v                                       显示版本号
-  --help, -h                                          显示此帮助信息`;
+  rotate <slug> | --all [--json]                      Rotate token for one or all active shares
+  revoke <slug>                                       Revoke a share immediately (returns 410)
+  delete <slug>                                       Delete KV metadata and R2 files permanently
+  prune [--dry-run] [--json]                          Delete all expired shares in bulk
+  --version, -v                                       Show CLI version
+  --help, -h                                          Show this help message`;
 
 /** 解析形如 `--key value` 与 `--flag` 的命令行参数 */
 export function parseCliArgs(argv: string[]): {
@@ -142,7 +142,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
 
   if (command === "logout") {
     const removed = removeConfig(deps.configPath);
-    out(removed ? "已清除本地网关配置" : "未找到本地网关配置");
+    out(removed ? "Removed local gateway config." : "No local gateway config found.");
     return;
   }
 
@@ -151,7 +151,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     const adminToken = getStringFlag(flags, "token") ?? positionals[1];
     if (!baseUrl || !adminToken) {
       throw new Error(
-        "用法: mshare login --url https://<your-domain> --token <ADMIN_TOKEN> [--skip-verify]",
+        "Usage: mshare login --url https://<your-domain> --token <ADMIN_TOKEN> [--skip-verify]",
       );
     }
     const normalizedUrl = baseUrl.replace(/\/+$/, "");
@@ -161,13 +161,13 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
         await verifyClient.list();
       } catch (err) {
         throw new Error(
-          `网关校验失败（未覆盖本地配置，如确需离线写入请传 --skip-verify）: ${(err as Error).message}`,
+          `Gateway verification failed (local config unchanged; pass --skip-verify to save offline): ${(err as Error).message}`,
           { cause: err },
         );
       }
     }
     saveConfig({ baseUrl: normalizedUrl, adminToken }, deps.configPath);
-    out(`已保存网关配置: ${normalizedUrl}`);
+    out(`Saved gateway config: ${normalizedUrl}`);
     return;
   }
 
@@ -184,7 +184,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     }
     out(`URL:     ${cfg.baseUrl}`);
     out(`Source:  ${source}`);
-    out(`Status:  ok (${items.length} 个分享项)`);
+    out(`Status:  ok (${items.length} shares)`);
     return;
   }
 
@@ -193,7 +193,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     const slug = getStringFlag(flags, "slug");
     if (!targetPath || !slug) {
       throw new Error(
-        "用法: mshare deploy <dir-or-html> --slug <name> [--mode token|password|public] [--ttl 7d]",
+        "Usage: mshare deploy <dir-or-html> --slug <name> [--mode token|password|public] [--ttl 7d]",
       );
     }
     const mode: ShareMode | undefined = flags.public
@@ -205,7 +205,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     }
     const files = collectFiles(targetPath);
     if (files.length === 0) {
-      throw new Error(`目录下没有可上传的静态文件: ${targetPath}`);
+      throw new Error(`No uploadable static files found in: ${targetPath}`);
     }
     const rev = (deps.revGenerator ?? (() => `r_${randomHex(4)}`))();
     const uploadResults = await runWithConcurrency(files, DEFAULT_CONCURRENCY, (file) =>
@@ -228,7 +228,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       out(JSON.stringify(view));
       return;
     }
-    out(`发布成功 (${files.length} 个文件)`);
+    out(`Deployed (${files.length} files)`);
     out(`URL:     ${view.shareUrl}`);
     out(`Mode:    ${view.mode}`);
     if (view.indexable) {
@@ -244,7 +244,9 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
   if (command === "list") {
     const statusFilter = getStringFlag(flags, "status");
     if (statusFilter && !["active", "expired", "disabled"].includes(statusFilter)) {
-      throw new Error(`无效状态过滤: ${statusFilter}（可选: active | expired | disabled）`);
+      throw new Error(
+        `Invalid status filter: ${statusFilter} (expected: active | expired | disabled)`,
+      );
     }
     const items = await client.list();
     const filtered = statusFilter
@@ -255,7 +257,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       return;
     }
     if (filtered.length === 0) {
-      out("暂无分享项");
+      out("No shares found.");
       return;
     }
     for (const it of filtered) {
@@ -268,7 +270,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
   if (command === "info") {
     const slug = positionals[0];
     if (!slug) {
-      throw new Error("用法: mshare info <slug> [--json]");
+      throw new Error("Usage: mshare info <slug> [--json]");
     }
     const view = await client.get(slug);
     if (asJson) {
@@ -296,7 +298,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     const slug = positionals[0];
     const rotateAll = Boolean(flags.all);
     if (!slug && !rotateAll) {
-      throw new Error("用法: mshare rotate <slug> | --all [--json]");
+      throw new Error("Usage: mshare rotate <slug> | --all [--json]");
     }
     if (!rotateAll) {
       const view = await client.update(slug, { rotateToken: true });
@@ -304,7 +306,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
         out(JSON.stringify(view));
         return;
       }
-      out(`已轮换 ${view.slug}: ${view.shareUrl}`);
+      out(`Rotated ${view.slug}: ${view.shareUrl}`);
       if (view.mode === "password" && view.token) {
         out(`Token: ${view.token}`);
       }
@@ -316,7 +318,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       if (asJson) {
         out(JSON.stringify({ rotated: [], failed: [] }));
       } else {
-        out("没有可轮换口令的在线受控分享项");
+        out("No active protected shares to rotate.");
       }
       return;
     }
@@ -337,12 +339,12 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     } else {
       for (const view of rotated) {
         const suffix = view.mode === "password" && view.token ? ` (token: ${view.token})` : "";
-        out(`已轮换 ${view.slug}: ${view.shareUrl}${suffix}`);
+        out(`Rotated ${view.slug}: ${view.shareUrl}${suffix}`);
       }
     }
     if (failed.length > 0) {
       const summary = failed.map((f) => `${f.slug} (${f.error})`).join(", ");
-      throw new Error(`部分分享项轮换失败: ${summary}`);
+      throw new Error(`Failed to rotate some shares: ${summary}`);
     }
     return;
   }
@@ -351,7 +353,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     const slug = positionals[0];
     if (!slug) {
       throw new Error(
-        "用法: mshare update <slug> [--ttl 14d] [--mode token|password|public] [--rotate-token]",
+        "Usage: mshare update <slug> [--ttl 14d] [--mode token|password|public] [--rotate-token]",
       );
     }
     const indexable = getIndexableFlag(flags);
@@ -368,7 +370,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       out(JSON.stringify(view));
       return;
     }
-    out(`已更新 ${view.slug}: ${view.shareUrl} (expires: ${view.expiresAt ?? "never"})`);
+    out(`Updated ${view.slug}: ${view.shareUrl} (expires: ${view.expiresAt ?? "never"})`);
     if (view.mode === "password" && view.token) {
       out(`Token: ${view.token}`);
     }
@@ -377,17 +379,17 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
 
   if (command === "revoke") {
     const slug = positionals[0];
-    if (!slug) throw new Error("用法: mshare revoke <slug>");
+    if (!slug) throw new Error("Usage: mshare revoke <slug>");
     await client.revoke(slug);
-    out(`已下线 ${slug}`);
+    out(`Revoked ${slug}`);
     return;
   }
 
   if (command === "delete") {
     const slug = positionals[0];
-    if (!slug) throw new Error("用法: mshare delete <slug>");
+    if (!slug) throw new Error("Usage: mshare delete <slug>");
     const res = await client.delete(slug);
-    out(`已删除 ${res.slug}（清理 ${res.deletedFiles} 个静态文件）`);
+    out(`Deleted ${res.slug} (${res.deletedFiles} files removed)`);
     return;
   }
 
@@ -399,7 +401,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       if (asJson) {
         out(JSON.stringify({ dryRun, deleted: [], totalFiles: 0, failed: [] }));
       } else {
-        out("没有已过期的分享项");
+        out("No expired shares found.");
       }
       return;
     }
@@ -408,7 +410,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       if (asJson) {
         out(JSON.stringify({ dryRun: true, candidates: slugs }));
       } else {
-        out(`待清理 ${slugs.length} 个已过期分享项: ${slugs.join(", ")}`);
+        out(`Would prune ${slugs.length} expired shares: ${slugs.join(", ")}`);
       }
       return;
     }
@@ -429,14 +431,14 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     if (asJson) {
       out(JSON.stringify({ dryRun: false, deleted, totalFiles, failed }));
     } else if (deleted.length > 0) {
-      out(`已清理 ${deleted.length} 个已过期分享项（共删除 ${totalFiles} 个静态文件）`);
+      out(`Pruned ${deleted.length} expired shares (${totalFiles} files removed)`);
     }
     if (failed.length > 0) {
       const summary = failed.map((f) => `${f.slug} (${f.error})`).join(", ");
-      throw new Error(`部分过期分享项清理失败: ${summary}`);
+      throw new Error(`Failed to prune some expired shares: ${summary}`);
     }
     return;
   }
 
-  throw new Error(`未知命令: ${command}（运行 mshare --help 查看用法）`);
+  throw new Error(`Unknown command: ${command} (run "mshare --help" for usage)`);
 }

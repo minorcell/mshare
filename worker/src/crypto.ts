@@ -78,7 +78,7 @@ export async function encryptToken(plaintext: string, secret: string): Promise<s
 export async function decryptToken(payload: string, secret: string): Promise<string> {
   const dot = payload.indexOf(".");
   if (dot <= 0) {
-    throw new Error("密文格式无效");
+    throw new Error("Invalid ciphertext format");
   }
   const iv = fromBase64(payload.slice(0, dot));
   const data = fromBase64(payload.slice(dot + 1));

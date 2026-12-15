@@ -35,7 +35,9 @@ export function loadConfigWithSource(
   const adminToken = env.MSHARE_ADMIN_TOKEN ?? fileCfg.adminToken ?? "";
 
   if (!baseUrl || !adminToken) {
-    throw new Error("缺少网关配置，请先执行 mshare login 或设置 MSHARE_URL 与 MSHARE_ADMIN_TOKEN");
+    throw new Error(
+      'Missing gateway config. Run "mshare login" or set MSHARE_URL and MSHARE_ADMIN_TOKEN.',
+    );
   }
 
   const source: ConfigSource =
