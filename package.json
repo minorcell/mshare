@@ -3,10 +3,15 @@
   "version": "0.1.0",
   "description": "Self-hosted Cloudflare Workers + R2 + KV controlled static sharing gateway and CLI",
   "keywords": [
+    "ai-agent",
     "cli",
     "cloudflare",
+    "html",
     "kv",
+    "preview",
+    "private-sharing",
     "r2",
+    "self-hosted",
     "share",
     "static-hosting",
     "workers"

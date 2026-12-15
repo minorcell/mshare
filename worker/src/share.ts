@@ -43,11 +43,11 @@ export function parseTtlToExpiresAt(ttl: string, nowMs = Date.now()): string | n
   if (ttl === "never") return null;
   const match = /^(\d+)([mhd])$/.exec(ttl);
   if (!match) {
-    throw new Error(`无效的 TTL 格式: ${ttl}`);
+    throw new Error(`Invalid TTL format: ${ttl}`);
   }
   const amount = Number(match[1]);
   if (amount <= 0) {
-    throw new Error(`TTL 数值必须大于 0: ${ttl}`);
+    throw new Error(`TTL value must be greater than 0: ${ttl}`);
   }
   const unitMs = match[2] === "m" ? 60_000 : match[2] === "h" ? 3_600_000 : 86_400_000;
   return new Date(nowMs + amount * unitMs).toISOString();

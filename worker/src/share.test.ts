@@ -97,11 +97,11 @@ describe("share", () => {
     });
 
     it("格式非法或数值不大于 0 时抛出异常", () => {
-      expect(() => parseTtlToExpiresAt("7w", baseMs)).toThrow("无效的 TTL 格式");
-      expect(() => parseTtlToExpiresAt("-1d", baseMs)).toThrow("无效的 TTL 格式");
-      expect(() => parseTtlToExpiresAt("", baseMs)).toThrow("无效的 TTL 格式");
-      expect(() => parseTtlToExpiresAt("0d", baseMs)).toThrow("TTL 数值必须大于 0");
-      expect(() => parseTtlToExpiresAt("00m", baseMs)).toThrow("TTL 数值必须大于 0");
+      expect(() => parseTtlToExpiresAt("7w", baseMs)).toThrow("Invalid TTL format");
+      expect(() => parseTtlToExpiresAt("-1d", baseMs)).toThrow("Invalid TTL format");
+      expect(() => parseTtlToExpiresAt("", baseMs)).toThrow("Invalid TTL format");
+      expect(() => parseTtlToExpiresAt("0d", baseMs)).toThrow("TTL value must be greater than 0");
+      expect(() => parseTtlToExpiresAt("00m", baseMs)).toThrow("TTL value must be greater than 0");
     });
   });
 

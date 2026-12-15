@@ -55,7 +55,7 @@ describe("MshareClient", () => {
     );
 
     await expect(client.uploadFile("demo", "r_1", file)).rejects.toThrow(
-      "上传文件 assets/app.js 失败 (400): bad request",
+      "Failed to upload assets/app.js (400): bad request",
     );
   });
 
@@ -83,7 +83,7 @@ describe("MshareClient", () => {
     expect(await client.update("demo", { ttl: "14d" })).toEqual(SAMPLE_VIEW);
     expect((await client.revoke("demo")).enabled).toBe(false);
     expect(await client.delete("demo")).toEqual({ ok: true, slug: "demo", deletedFiles: 2 });
-    await expect(client.list()).rejects.toThrow("请求失败 (401): unauthorized");
+    await expect(client.list()).rejects.toThrow("Request failed (401): unauthorized");
   });
 
   it("get(slug) requests GET /api/shares/:slug and propagates HTTP errors", async () => {
@@ -104,6 +104,6 @@ describe("MshareClient", () => {
       }),
     );
 
-    await expect(client.get("missing")).rejects.toThrow("请求失败 (404): not found");
+    await expect(client.get("missing")).rejects.toThrow("Request failed (404): not found");
   });
 });

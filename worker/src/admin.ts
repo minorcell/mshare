@@ -100,11 +100,15 @@ async function unauthorizedAdminResponse(request: Request, env: Env): Promise<Re
     `api_auth:${getClientIp(request)}`,
   );
   if (!withinLimit) {
-    return jsonResponse({ error: "rate_limited", message: "请求过于频繁，请稍后再试" }, 429, {
-      "Retry-After": "60",
-    });
+    return jsonResponse(
+      { error: "rate_limited", message: "Too many requests. Please try again later." },
+      429,
+      {
+        "Retry-After": "60",
+      },
+    );
   }
-  return jsonResponse({ error: "unauthorized", message: "管理员口令无效" }, 401);
+  return jsonResponse({ error: "unauthorized", message: "Invalid admin token." }, 401);
 }
 
 async function toAdminView(
@@ -162,16 +166,20 @@ export async function handleAdminRequest(
   // POST /api/auth/login: check rate limit before verifying ADMIN_TOKEN and issuing HttpOnly cookie
   if (request.method === "POST" && path === "/auth/login") {
     if (!isSameOriginMutationAllowed(request, url.origin)) {
-      return jsonResponse({ error: "forbidden", message: "拒绝跨站请求" }, 403);
+      return jsonResponse({ error: "forbidden", message: "Cross-origin request rejected." }, 403);
     }
     const withinLimit = await checkRateLimit(
       env.API_AUTH_RATE_LIMITER,
       `api_auth:${getClientIp(request)}`,
     );
     if (!withinLimit) {
-      return jsonResponse({ error: "rate_limited", message: "请求过于频繁，请稍后再试" }, 429, {
-        "Retry-After": "60",
-      });
+      return jsonResponse(
+        { error: "rate_limited", message: "Too many requests. Please try again later." },
+        429,
+        {
+          "Retry-After": "60",
+        },
+      );
     }
     let token = "";
     try {
@@ -180,10 +188,10 @@ export async function handleAdminRequest(
         token = body.token.trim();
       }
     } catch {
-      return jsonResponse({ error: "invalid_input", message: "请求体格式无效" }, 400);
+      return jsonResponse({ error: "invalid_input", message: "Invalid request body." }, 400);
     }
     if (!timingSafeEqual(token, env.ADMIN_TOKEN)) {
-      return jsonResponse({ error: "unauthorized", message: "管理员口令无效" }, 401);
+      return jsonResponse({ error: "unauthorized", message: "Invalid admin token." }, 401);
     }
     const expiresAtMs = nowMs + ADMIN_SESSION_TTL_SECONDS * 1000;
     const sessionValue = await signAdminSession(env.ADMIN_TOKEN, env.ADMIN_SECRET, expiresAtMs);
@@ -195,7 +203,7 @@ export async function handleAdminRequest(
   // POST /api/auth/logout：清除 Admin 会话 Cookie
   if (request.method === "POST" && path === "/auth/logout") {
     if (!isSameOriginMutationAllowed(request, url.origin)) {
-      return jsonResponse({ error: "forbidden", message: "拒绝跨站请求" }, 403);
+      return jsonResponse({ error: "forbidden", message: "Cross-origin request rejected." }, 403);
     }
     return jsonResponse({ ok: true }, 200, {
       "Set-Cookie": buildAdminSessionCookie("", 0),
@@ -224,7 +232,7 @@ export async function handleAdminRequest(
   // Cookie 鉴权的写操作必须通过同源检查，防止跨站请求伪造
   if (authedByCookie && request.method !== "GET" && request.method !== "HEAD") {
     if (!isSameOriginMutationAllowed(request, url.origin)) {
-      return jsonResponse({ error: "forbidden", message: "拒绝跨站请求" }, 403);
+      return jsonResponse({ error: "forbidden", message: "Cross-origin request rejected." }, 403);
     }
   }
 
@@ -251,7 +259,7 @@ export async function handleAdminRequest(
   if (request.method === "PUT" && uploadMatch) {
     const [, slug, rev, relPath] = uploadMatch;
     if (!validateSlug(slug) || !/^[a-zA-Z0-9_-]{1,40}$/.test(rev) || relPath.includes("..")) {
-      return jsonResponse({ error: "invalid_input", message: "参数不合法" }, 400);
+      return jsonResponse({ error: "invalid_input", message: "Invalid upload parameters." }, 400);
     }
     const contentType = request.headers.get("Content-Type") || guessContentType(relPath);
     const key = buildR2Key(slug, rev, relPath);
@@ -280,7 +288,10 @@ export async function handleAdminRequest(
     const slug = commitMatch[1];
     if (!validateSlug(slug)) {
       return jsonResponse(
-        { error: "invalid_slug", message: "slug 仅支持小写字母、数字和短横线" },
+        {
+          error: "invalid_slug",
+          message: "Slug must contain only lowercase letters, numbers, and hyphens.",
+        },
         400,
       );
     }
@@ -294,13 +305,13 @@ export async function handleAdminRequest(
       rotateToken?: boolean;
     };
     if (!body.rev || !/^[a-zA-Z0-9_-]{1,40}$/.test(body.rev)) {
-      return jsonResponse({ error: "invalid_rev", message: "缺少合法版本号 rev" }, 400);
+      return jsonResponse({ error: "invalid_rev", message: "Missing or invalid revision." }, 400);
     }
     const existing = await store.get(slug);
     const mode: ShareMode = body.mode ?? existing?.mode ?? "token";
     if (!isValidMode(mode)) {
       return jsonResponse(
-        { error: "invalid_mode", message: "mode 仅支持 token / password / public" },
+        { error: "invalid_mode", message: "Mode must be one of: token, password, public." },
         400,
       );
     }
@@ -364,7 +375,7 @@ export async function handleAdminRequest(
   const revokeMatch = /^\/shares\/([^/]+)\/revoke$/.exec(path);
   if (request.method === "POST" && revokeMatch) {
     const record = await store.get(revokeMatch[1]);
-    if (!record) return jsonResponse({ error: "not_found", message: "分享项不存在" }, 404);
+    if (!record) return jsonResponse({ error: "not_found", message: "Share not found." }, 404);
     record.enabled = false;
     record.updatedAt = new Date(nowMs).toISOString();
     await store.put(record);
@@ -376,7 +387,7 @@ export async function handleAdminRequest(
   if (itemMatch) {
     const slug = itemMatch[1];
     const record = await store.get(slug);
-    if (!record) return jsonResponse({ error: "not_found", message: "分享项不存在" }, 404);
+    if (!record) return jsonResponse({ error: "not_found", message: "Share not found." }, 404);
 
     if (request.method === "GET") {
       return jsonResponse(await toAdminView(record, store, shareOrigin, env.ADMIN_SECRET, nowMs));
@@ -393,7 +404,10 @@ export async function handleAdminRequest(
         token?: string;
       };
       if (body.mode !== undefined && !isValidMode(body.mode)) {
-        return jsonResponse({ error: "invalid_mode", message: "mode 不合法" }, 400);
+        return jsonResponse(
+          { error: "invalid_mode", message: "Mode must be one of: token, password, public." },
+          400,
+        );
       }
       if (body.indexable !== undefined && typeof body.indexable !== "boolean") {
         return jsonResponse(
@@ -444,5 +458,5 @@ export async function handleAdminRequest(
     }
   }
 
-  return jsonResponse({ error: "not_found", message: "接口不存在" }, 404);
+  return jsonResponse({ error: "not_found", message: "Endpoint not found." }, 404);
 }

@@ -75,11 +75,13 @@ describe("cli config", () => {
     const dir = makeTempDir();
     const missing = join(dir, "missing.json");
 
-    expect(() => loadConfig(missing, {})).toThrow("缺少网关配置");
+    expect(() => loadConfig(missing, {})).toThrow("Missing gateway config");
     expect(() => loadConfig(missing, { MSHARE_URL: "https://a.example.com" })).toThrow(
-      "缺少网关配置",
+      "Missing gateway config",
     );
-    expect(() => loadConfig(missing, { MSHARE_ADMIN_TOKEN: "tok" })).toThrow("缺少网关配置");
+    expect(() => loadConfig(missing, { MSHARE_ADMIN_TOKEN: "tok" })).toThrow(
+      "Missing gateway config",
+    );
   });
 
   it("省略可选参数时使用默认路径与 process.env", () => {

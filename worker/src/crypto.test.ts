@@ -56,8 +56,12 @@ describe("crypto", () => {
     });
 
     it("密文缺少分隔符或分隔符在首位时抛出格式错误", async () => {
-      await expect(decryptToken("invalid-payload", "secret")).rejects.toThrow("密文格式无效");
-      await expect(decryptToken(".ciphertext", "secret")).rejects.toThrow("密文格式无效");
+      await expect(decryptToken("invalid-payload", "secret")).rejects.toThrow(
+        "Invalid ciphertext format",
+      );
+      await expect(decryptToken(".ciphertext", "secret")).rejects.toThrow(
+        "Invalid ciphertext format",
+      );
     });
 
     it("密钥不匹配时解密失败", async () => {

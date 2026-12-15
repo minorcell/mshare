@@ -16,7 +16,7 @@ describe("cli index", () => {
     const errors: string[] = [];
     const code = await main(["login"], (msg) => errors.push(msg));
     expect(code).toBe(1);
-    expect(errors[0]).toContain("用法: mshare login");
+    expect(errors[0]).toContain("Usage: mshare login");
   });
 
   it("省略参数时默认读取 process.argv 并通过 console.error 输出错误", async () => {
@@ -26,7 +26,7 @@ describe("cli index", () => {
       process.argv = ["node", "mshare", "login"];
       const code = await main();
       expect(code).toBe(1);
-      expect(errSpy).toHaveBeenCalledWith(expect.stringContaining("用法: mshare login"));
+      expect(errSpy).toHaveBeenCalledWith(expect.stringContaining("Usage: mshare login"));
     } finally {
       process.argv = origArgv;
     }
