@@ -25,12 +25,7 @@
   <a href="https://share.minorcell.dev/mshare/">Live Demo</a> &nbsp;·&nbsp;
   <a href="#self-hosting-in-3-minutes">Deploy with AI</a> &nbsp;·&nbsp;
   <a href="https://share.minorcell.dev/mshare/llms.txt">llms.txt</a> &nbsp;·&nbsp;
-  <a href="https://minorcell.dev/skills/mshare">Agent Skill</a> &nbsp;·&nbsp;
-  <a href="https://www.producthunt.com/products/mshare">Product Hunt (Dec 17)</a>
-</p>
-
-<p align="center">
-  <a href="https://www.producthunt.com/products/mshare"><strong>Launching on Product Hunt on Dec 17 — follow mshare to get notified →</strong></a>
+  <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
 </p>
 
 <p align="center">
@@ -190,7 +185,6 @@ Open your admin host (`https://admin.share.example.com/` when `ADMIN_HOST` is se
 ## Links
 
 - Live Demo & Landing Page: [share.minorcell.dev/mshare](https://share.minorcell.dev/mshare/) (hosted on `mshare` itself)
-- Product Hunt (Launching Dec 17): [producthunt.com/products/mshare](https://www.producthunt.com/products/mshare)
 - LLM / Agent Brief: [share.minorcell.dev/mshare/llms.txt](https://share.minorcell.dev/mshare/llms.txt)
 - Agent Skills: [minorcell.dev/skills/mshare](https://minorcell.dev/skills/mshare)
 - Project Notes: [minorcell.dev/projects/mshare](https://minorcell.dev/projects/mshare)
