@@ -1,0 +1,64 @@
+name: Deploy Live Demo Site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/deploy-site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deployment configuration
+        id: check-config
+        env:
+          MSHARE_ADMIN_HOST: ${{ vars.MSHARE_ADMIN_HOST }}
+          MSHARE_DOMAIN: ${{ vars.MSHARE_DOMAIN }}
+          MSHARE_ADMIN_TOKEN: ${{ secrets.MSHARE_ADMIN_TOKEN }}
+        run: |
+          TARGET_HOST="${MSHARE_ADMIN_HOST:-$MSHARE_DOMAIN}"
+          if [ -z "$TARGET_HOST" ] || [ -z "$MSHARE_ADMIN_TOKEN" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping site deploy: MSHARE_ADMIN_HOST/MSHARE_DOMAIN or MSHARE_ADMIN_TOKEN is not configured."
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "target_url=https://${TARGET_HOST}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.check-config.outputs.configured == 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.check-config.outputs.configured == 'true'
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        if: steps.check-config.outputs.configured == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies and build CLI
+        if: steps.check-config.outputs.configured == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build:cli
+
+      - name: Deploy ./site via mshare CLI
+        if: steps.check-config.outputs.configured == 'true'
+        env:
+          MSHARE_URL: ${{ steps.check-config.outputs.target_url }}
+          MSHARE_ADMIN_TOKEN: ${{ secrets.MSHARE_ADMIN_TOKEN }}
+        run: |
+          node dist/cli/src/index.js deploy ./site --slug mshare --public --indexable --ttl never
