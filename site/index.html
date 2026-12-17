@@ -6,12 +6,12 @@
     <title>mshare — Share your HTML, fast &amp; privately</title>
     <meta
       name="description"
-      content="Send a prototype to a client, show a preview to your team, or share a private HTML report — free, password-protected, and auto-expiring on your own domain."
+      content="Send a prototype to a client, show a preview to your team, or share a private HTML report — free, auto-expiring, with one-click token links or a separate password gate on your own domain."
     />
     <meta property="og:title" content="mshare — Share your HTML, fast &amp; privately" />
     <meta
       property="og:description"
-      content="Turn any local HTML file or folder into a private, password-protected link that expires automatically. Free to self-host with AI in 3 minutes."
+      content="Turn any local HTML file or folder into a private, auto-expiring link — one-click token link by default, or separate password gate with --mode password. Free to self-host with AI in 3 minutes."
     />
     <meta
       property="og:image"
@@ -30,7 +30,7 @@
     <meta name="twitter:title" content="mshare — Share your HTML, fast &amp; privately" />
     <meta
       name="twitter:description"
-      content="Turn any local HTML file or folder into a private, password-protected link that expires automatically. Free to self-host with AI in 3 minutes."
+      content="Turn any local HTML file or folder into a private, auto-expiring link — one-click token link by default, or separate password gate with --mode password. Free to self-host with AI in 3 minutes."
     />
     <meta
       name="twitter:image"
@@ -156,9 +156,7 @@
                 <button type="button" class="active" data-state="locked" data-i18n="st_locked">
                   1. Locked
                 </button>
-                <button type="button" data-state="gate" data-i18n="st_gate">
-                  2. Enter password
-                </button>
+                <button type="button" data-state="gate" data-i18n="st_gate">2. Unlock</button>
                 <button type="button" data-state="open" data-i18n="st_open">3. Live page</button>
               </div>
             </div>
@@ -190,7 +188,7 @@
               <div class="window-card browser-card">
                 <div class="window-bar">
                   <div class="url-bar" id="stageUrlBar"></div>
-                  <span class="ver-pill" id="stageModePill">password</span>
+                  <span class="ver-pill" id="stageModePill">token (default)</span>
                 </div>
                 <div class="browser-body" id="stageBrowserBody"></div>
               </div>
@@ -223,10 +221,11 @@
 
             <article class="feature-card">
               <span class="card-label" data-i18n="uc_2_l">Client Reviews</span>
-              <h3 data-i18n="uc_2_t">Send work-in-progress demos with a password</h3>
+              <h3 data-i18n="uc_2_t">Send work-in-progress demos with a separate password</h3>
               <p data-i18n="uc_2_p">
-                Share a pitch deck or site preview under your own brand domain. Give the client a
-                simple password, and let the link expire automatically next week.
+                Share a pitch deck or site preview under your own brand domain. Add
+                <code>--mode password</code> so even a forwarded link still requires the passcode,
+                and let it expire automatically next week.
               </p>
             </article>
 
@@ -275,8 +274,9 @@
               <span class="card-label">Step 02</span>
               <h3 data-i18n="s2_t">Share a file or folder</h3>
               <p data-i18n="s2_p">
-                Run one short command — or simply ask your AI assistant to share the folder. You get
-                a clean link and password immediately.
+                Run one short command — or ask your AI assistant to share the folder. You get a
+                private one-click token link right away, or add <code>--mode password</code> for a
+                separate passcode gate.
               </p>
               <div class="code-snippet">mshare deploy ./dist --slug demo</div>
             </article>
@@ -285,8 +285,8 @@
               <span class="card-label">Step 03</span>
               <h3 data-i18n="s3_t">Forget about cleanup</h3>
               <p data-i18n="s3_p">
-                Every link expires in 7 days by default. Need to extend it, change the password, or
-                turn it off early? One click in your web dashboard.
+                Every link expires in 7 days by default. Need to extend it, rotate the token or
+                password, or turn it off early? One click in your web dashboard.
               </p>
               <div class="code-snippet" data-i18n="s3_c">Auto-expires · revoke anytime</div>
             </article>
@@ -309,10 +309,12 @@
           <div class="grid-2">
             <article class="feature-card">
               <span class="card-label" data-i18n="sf_1_l">Private by default</span>
-              <h3 data-i18n="sf_1_t">Locked behind a password &amp; hidden from search</h3>
+              <h3 data-i18n="sf_1_t">Token links by default, or separate password gates</h3>
               <p data-i18n="sf_1_p">
-                Without the password, nobody can view your page, images, or scripts. Search engines
-                are blocked automatically so drafts never leak.
+                By default, shares use a one-click <code>?token=</code> link (stripped via 302 on
+                unlock, though forwarding the original URL grants access). Need the URL and secret
+                separated? Add <code>--mode password</code>. Either way, unauthenticated pages,
+                images, and scripts return 401 and search engines are blocked.
               </p>
             </article>
 
@@ -339,7 +341,7 @@
               <h3 data-i18n="sf_4_t">Manage everything with clicks or commands</h3>
               <p data-i18n="sf_4_p">
                 Prefer a visual UI? Open your private dashboard to copy links, extend expiry, rotate
-                passwords, or turn off any share in one click.
+                tokens or passwords, or turn off any share in one click.
               </p>
             </article>
           </div>
@@ -407,8 +409,8 @@ pnpm deploy:worker</pre>
 
               <div class="deploy-actions">
                 <span data-i18n="dep_foot">
-                  Need a public link without a password? Just add <code>--public</code> when
-                  sharing.
+                  Need a separate password gate? Add <code>--mode password</code>. Want a public
+                  link? Add <code>--public</code>.
                 </span>
                 <a
                   href="https://minorcell.dev/skills/mshare"
@@ -462,9 +464,12 @@ pnpm deploy:worker</pre>
                 <span class="plus">+</span>
               </button>
               <div class="faq-a" data-i18n="faq_3_a">
-                No. Every share is password-protected by default and marked to stay out of search
-                engines. Even direct links to images or scripts inside your share stay locked until
-                the visitor enters the password.
+                No. Every share defaults to <code>--mode token</code> (a one-click secret link) and
+                is marked <code>noindex, nofollow</code>. Bare URLs, images, and scripts all return
+                401 without a valid session, and <code>?token=</code> is stripped via 302 on unlock
+                so screenshots stay safe. Note that forwarding the original <code>?token=</code> URL
+                still grants access — if you want the URL and secret kept separate, deploy with
+                <code>--mode password</code>.
               </div>
             </div>
 
@@ -476,7 +481,7 @@ pnpm deploy:worker</pre>
               <div class="faq-a" data-i18n="faq_4_a">
                 Click "Revoke" in your web dashboard (or run
                 <code>mshare revoke &lt;name&gt;</code>) and the link stops working. You can also
-                change the password or extend the expiry anytime.
+                rotate the token or password, or extend the expiry anytime.
               </div>
             </div>
           </div>
