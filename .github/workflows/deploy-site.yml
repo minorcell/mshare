@@ -38,27 +38,15 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.check-config.outputs.configured == 'true'
 
-      - uses: pnpm/action-setup@v4
-        if: steps.check-config.outputs.configured == 'true'
-        with:
-          version: 10
-
       - uses: actions/setup-node@v4
         if: steps.check-config.outputs.configured == 'true'
         with:
           node-version: 22
-          cache: pnpm
 
-      - name: Install dependencies and build CLI
-        if: steps.check-config.outputs.configured == 'true'
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build:cli
-
-      - name: Deploy ./site via mshare CLI
+      - name: Deploy ./site via @minorcell/mshare from npm
         if: steps.check-config.outputs.configured == 'true'
         env:
           MSHARE_URL: ${{ steps.check-config.outputs.target_url }}
           MSHARE_ADMIN_TOKEN: ${{ secrets.MSHARE_ADMIN_TOKEN }}
         run: |
-          node dist/cli/src/index.js deploy ./site --slug mshare --public --indexable --ttl never
+          npx -y @minorcell/mshare@latest deploy ./site --slug mshare --public --indexable --ttl never
