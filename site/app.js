@@ -72,7 +72,7 @@
     hero_h1: "快捷、私密地分享你的 HTML 报告、原型与预览。",
     hero_sub:
       "给客户看原型、给同事发预览、发私密 HTML 报告——不用打压缩包、不用建一堆临时托管项目、不用交月费，链接到期自动失效。",
-    cta_start: "让 AI 3 分钟帮你搭好",
+    cta_start: "一键部署到 Cloudflare",
     cta_github: "查看 GitHub",
     sc_proto: "给同事看原型",
     sc_client: "给客户发 Demo",
@@ -102,9 +102,9 @@
     st_kicker: "怎么用",
     st_h2: "三步搞定，不需要懂服务器。",
     st_p: "花 3 分钟一次性搭好，以后随时随地一条命令发私密链接。",
-    s1_t: "让 AI 一次性帮你搭好",
-    s1_p: "把一句话粘贴给 Cursor 或 Claude Code，它会自动连上你免费的 Cloudflare 账号，把空间全部配好。",
-    s1_c: "约 3 分钟 · 只需搭一次",
+    s1_t: "浏览器一键部署，只需一次",
+    s1_p: "点一下 Deploy to Cloudflare 按钮，或把一句话贴给 Cursor / Claude Code，自动在你的免费 Cloudflare 账号里配好 KV、R2 与密钥。",
+    s1_c: "浏览器一键部署 · 无需 git clone",
     s2_t: "发一个文件或文件夹",
     s2_p: "敲一行短命令，或让 AI 帮你发布，立刻拿到一键加密链接；需要独立口令门时加上 <code>--mode password</code>。",
     s3_t: "用完自动清理，不用操心",
@@ -127,11 +127,16 @@
     sf_4_t: "不想敲命令？点点鼠标就能管全部分享",
     sf_4_p: "打开你专属的网页管理后台，随时复制链接、延长有效期、轮换口令/密码或一键下线。",
     dep_kicker: "立即开始",
-    dep_h2: "3 分钟拥有你自己的私密分享空间。",
-    dep_p: "最省事的办法是交给 AI 编程助手自动搭好；习惯手动操作的也可以切换到手动标签。",
-    dep_tab_ai: "让 AI 帮你搭（最省事）",
+    dep_h2: "几分钟拥有你自己的私密分享网关。",
+    dep_p:
+      "直接在浏览器一键部署到 Cloudflare，无需 git clone；也可以交给 AI 助手配自定义域名，或手动部署。",
+    dep_tab_cf: "一键部署 Cloudflare（最快）",
+    dep_tab_ai: "让 AI 帮你搭",
     dep_tab_manual: "手动部署",
-    btn_copy_deploy: "复制提示词",
+    btn_copy_deploy: "复制 CLI 登录命令",
+    dep_cf_note:
+      "自动在你的 Cloudflare 账号中创建并绑定 <code>SHARES_KV</code> 与 <code>ASSETS_R2</code>，并引导填写 <code>ADMIN_TOKEN</code> 与 <code>ADMIN_SECRET</code>。",
+    dep_cf_hint: "部署完成后，打开你的 Worker 地址进入管理后台，或通过 CLI 登录：",
     dep_ai_note:
       "复制下面这句话发给 Cursor、Claude Code、Codex 或 Antigravity，它会一步步引导你在自己的免费 Cloudflare 账号里搭好。",
     dep_manual_note: "需要 Node.js 20+ 与已通过 wrangler login 登录的免费 Cloudflare 账号。",
@@ -165,7 +170,7 @@
   let lang = "en";
   let scenarioKey = "prototype";
   let visitorState = "locked";
-  let deployTab = "ai";
+  let deployTab = "cloudflare";
   let toastTimer = null;
 
   function showToast(msg) {
@@ -183,6 +188,21 @@
       lang === "zh" ? (t === "dark" ? "浅色" : "深色") : t === "dark" ? "Light" : "Dark";
   }
 
+  function syncDeployCopyButton() {
+    document.getElementById("copyDeployBtn").textContent =
+      lang === "zh"
+        ? deployTab === "cloudflare"
+          ? "复制 CLI 登录命令"
+          : deployTab === "ai"
+            ? "复制提示词"
+            : "复制命令"
+        : deployTab === "cloudflare"
+          ? "Copy CLI login"
+          : deployTab === "ai"
+            ? "Copy prompt"
+            : "Copy commands";
+  }
+
   function applyLang(nextLang) {
     lang = nextLang;
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
@@ -192,6 +212,7 @@
       el.innerHTML = lang === "zh" && I18N_ZH[key] ? I18N_ZH[key] : EN_SNAPSHOT[key];
     });
     syncThemeButton();
+    syncDeployCopyButton();
     renderStage();
   }
 
@@ -366,33 +387,35 @@
       document.querySelectorAll("#deployTabs button").forEach((b) => {
         b.classList.toggle("active", b === btn);
       });
+      document
+        .getElementById("deploy-cloudflare")
+        .classList.toggle("hidden", deployTab !== "cloudflare");
       document.getElementById("deploy-ai").classList.toggle("hidden", deployTab !== "ai");
       document.getElementById("deploy-manual").classList.toggle("hidden", deployTab !== "manual");
-      document.getElementById("copyDeployBtn").textContent =
-        lang === "zh"
-          ? deployTab === "ai"
-            ? "复制提示词"
-            : "复制命令"
-          : deployTab === "ai"
-            ? "Copy prompt"
-            : "Copy commands";
+      syncDeployCopyButton();
     });
   });
 
   document.getElementById("copyDeployBtn").addEventListener("click", async () => {
     const text =
-      deployTab === "ai"
-        ? document.getElementById("aiPromptText").textContent
-        : document.getElementById("manualCmdText").textContent;
+      deployTab === "cloudflare"
+        ? document.getElementById("cfCliText").textContent
+        : deployTab === "ai"
+          ? document.getElementById("aiPromptText").textContent
+          : document.getElementById("manualCmdText").textContent;
     await navigator.clipboard.writeText(text.trim()).catch(() => {});
     showToast(
       lang === "zh"
-        ? deployTab === "ai"
-          ? "已复制 AI 部署提示词"
-          : "已复制手动命令"
-        : deployTab === "ai"
-          ? "Copied AI setup prompt"
-          : "Copied commands",
+        ? deployTab === "cloudflare"
+          ? "已复制 CLI 登录命令"
+          : deployTab === "ai"
+            ? "已复制 AI 部署提示词"
+            : "已复制手动命令"
+        : deployTab === "cloudflare"
+          ? "Copied CLI login command"
+          : deployTab === "ai"
+            ? "Copied AI setup prompt"
+            : "Copied commands",
     );
   });
 

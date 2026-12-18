@@ -11,9 +11,13 @@ mshare is designed for developers, designers, and AI coding agents who want to s
 - Host an intentionally public landing page or docs site (`--mode public --indexable`) while keeping all other shares private and `noindex, nofollow` by default.
 - Let an AI coding agent (Cursor, Claude Code, Codex, Antigravity) deploy the gateway from scratch and publish/manage shares on the user's behalf.
 
-## Quickstart for AI Coding Agents
+## Quickstart & Self-Hosting
 
-Install the official `mshare` Agent Skill (covers zero-to-one Cloudflare self-deployment and daily share lifecycle management):
+One-click browser deploy to your own Cloudflare account (auto-provisions `SHARES_KV` and `ASSETS_R2`, no `git clone` required):
+
+- https://deploy.workers.cloudflare.com/?url=https://github.com/minorcell/mshare
+
+Or install the official `mshare` Agent Skill (covers zero-to-one Cloudflare self-deployment and daily share lifecycle management):
 
 ```bash
 npx skills add minorcell/skills --skill mshare

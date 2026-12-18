@@ -1,3 +1,6 @@
+// Reference configuration for custom-domain & optional dual-origin (ADMIN_HOST) production deploys.
+// For one-click `*.workers.dev` deployment with automatic KV/R2 provisioning, see `wrangler.jsonc`.
+// Copy to `wrangler.local.jsonc` (gitignored) for local overrides and pass `--config wrangler.local.jsonc`.
 {
   "name": "mshare",
   "main": "worker/src/index.ts",

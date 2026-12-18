@@ -23,7 +23,7 @@
   English &nbsp;·&nbsp;
   <a href="./README.zh-CN.md">中文</a> &nbsp;·&nbsp;
   <a href="https://share.minorcell.dev/mshare/">Live Demo</a> &nbsp;·&nbsp;
-  <a href="#self-hosting-in-3-minutes">Deploy with AI</a> &nbsp;·&nbsp;
+  <a href="#self-hosting-in-3-minutes">Deploy to Cloudflare</a> &nbsp;·&nbsp;
   <a href="https://share.minorcell.dev/mshare/llms.txt">llms.txt</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
 </p>
@@ -82,11 +82,29 @@ mshare deploy ./q4-report.html --slug q4-report
 
 > Everything — Worker code, R2 static assets, KV metadata, and encryption secrets — stays inside your own Cloudflare account. Personal and small-team usage fits comfortably within Cloudflare's free tier.
 
-Prerequisites: a Cloudflare account with R2 enabled in the Dashboard (free tier supported; Cloudflare may ask to link a payment method to activate R2), Node.js 20+, and [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/) signed in (`wrangler login`).
+Prerequisites: a Cloudflare account with R2 enabled in the Dashboard (free tier supported; Cloudflare may ask to link a payment method to activate R2). For CLI or local deployments, also have Node.js 20+ installed.
 
-### Option 1: Let an AI Agent Deploy It for You (Recommended)
+### Option 1: One-Click Deploy to Cloudflare (Fastest — No Git Clone)
 
-Paste this prompt into **Claude Code, Cursor, Codex, or Antigravity**. The agent inspects your setup, confirms your domain and bucket name, provisions KV & R2, writes high-entropy secrets, deploys the Worker, and verifies your local `mshare` CLI login:
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/minorcell/mshare)
+
+Click the button above to fork/deploy `minorcell/mshare` directly into your own Cloudflare account from the browser. Cloudflare automatically provisions `SHARES_KV` and `ASSETS_R2` from [`wrangler.jsonc`](./wrangler.jsonc) and prompts you to set `ADMIN_TOKEN` and `ADMIN_SECRET` (generate random hex strings, e.g. `openssl rand -hex 24` and `openssl rand -hex 32`).
+
+Once deployed to your `*.workers.dev` URL:
+
+1. **Open your deployed Worker URL** in the browser and sign in to the built-in Admin Portal with `ADMIN_TOKEN`.
+2. **Sign in from the CLI** to start publishing local files and folders:
+
+```bash
+npm install -g @minorcell/mshare
+mshare login --url https://<your-worker>.workers.dev --token <ADMIN_TOKEN>
+```
+
+> Want a custom domain (e.g. `share.example.com`) or separate `ADMIN_HOST` origin isolation? Add Custom Domains in the Cloudflare Dashboard or see [`wrangler.example.jsonc`](./wrangler.example.jsonc).
+
+### Option 2: Let an AI Agent Deploy It for You
+
+Paste this prompt into **Claude Code, Cursor, Codex, or Antigravity** (requires `wrangler login`). The agent inspects your setup, confirms your custom domain and bucket name, provisions KV & R2, writes high-entropy secrets, deploys the Worker, and verifies your local `mshare` CLI login:
 
 ```text
 Please read https://minorcell.dev/skills.md to install the `mshare` skill first,
@@ -99,31 +117,27 @@ Or install the all-in-one Agent Skill (self-hosting + daily publishing) from [mi
 npx skills add minorcell/skills --skill mshare
 ```
 
-### Option 2: Manual Deployment
+### Option 3: Manual Deployment
 
 ```bash
 git clone https://github.com/minorcell/mshare.git && cd mshare
 pnpm install
 
-# 1. Create KV namespace and R2 bucket (note the KV namespace id)
-wrangler kv namespace create SHARES_KV
-wrangler r2 bucket create mshare-assets
-
-# 2. Copy the config template and fill in your domain & KV id
-#    (No custom domain yet? Set "workers_dev": true and remove "routes" to try it on *.workers.dev)
-cp wrangler.example.jsonc wrangler.jsonc
-
-# 3. Set admin token and symmetric encryption secret (stored only in Cloudflare Secrets)
+# 1. Quick deploy to *.workers.dev with automatic KV & R2 provisioning (Wrangler 4.45+)
 wrangler secret put ADMIN_TOKEN
 wrangler secret put ADMIN_SECRET
-
-# 4. Deploy the Worker
 pnpm deploy:worker
+
+# Or for a custom domain / dual-origin ADMIN_HOST setup:
+# cp wrangler.example.jsonc wrangler.local.jsonc
+# wrangler kv namespace create SHARES_KV
+# wrangler r2 bucket create mshare-assets
+# wrangler deploy --config wrangler.local.jsonc
 ```
 
-### Option 3: Automated GitHub Actions Deployment
+### Option 4: Automated GitHub Actions Deployment
 
-[.github/workflows/release.yml](./.github/workflows/release.yml) runs `pnpm check` and deploys the Worker automatically on GitHub Release (or on-demand via `workflow_dispatch` without publishing to npm). Configure:
+[.github/workflows/release.yml](./.github/workflows/release.yml) runs `pnpm check`, generates a production `wrangler.deploy.jsonc` from repository variables, and deploys the Worker automatically on GitHub Release (or on-demand via `workflow_dispatch` without publishing to npm). Configure:
 
 - **Secrets**: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (optionally `NPM_TOKEN`, `CODECOV_TOKEN`)
 - **Variables**: `MSHARE_DOMAIN` (e.g. `share.example.com`), `MSHARE_KV_ID`, `MSHARE_R2_BUCKET` (defaults to `mshare-assets`), and optionally `MSHARE_ADMIN_HOST` (e.g. `admin.share.example.com` for full origin isolation) and `MSHARE_TURNSTILE_SITE_KEY` (paired with Worker secret `TURNSTILE_SECRET_KEY`)

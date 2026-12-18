@@ -1,0 +1,4 @@
+# Required Worker secrets (prompted during "Deploy to Cloudflare" and used by local `wrangler dev`).
+# For local development, copy this file to `.dev.vars` (gitignored) and replace with random values.
+ADMIN_TOKEN= # Required: Admin token for Portal login & CLI (`mshare login`). Generate e.g. `openssl rand -hex 24`
+ADMIN_SECRET= # Required: 32-byte encryption key for share tokens & signed cookies. Generate e.g. `openssl rand -hex 32`
