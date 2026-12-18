@@ -362,7 +362,57 @@ button.ms-btn-danger:hover:not(:disabled) {
 .topbar-actions {
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+.update-pill {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  margin: 0;
+  width: auto;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--ms-accent-soft);
+  color: var(--ms-accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: background 120ms ease;
+}
+
+.update-pill:hover {
+  background: color-mix(in srgb, var(--ms-accent) 16%, transparent);
+}
+
+.update-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ms-accent);
+}
+
+.upgrade-ver-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.upgrade-ver-num {
+  font-family: var(--pico-font-family-monospace);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ms-text);
+}
+
+.upgrade-ver-latest {
+  color: var(--ms-accent);
 }
 
 /* Main dashboard container */

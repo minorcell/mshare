@@ -227,4 +227,13 @@ describe("one-click Deploy to Cloudflare template and CI contract", () => {
       );
     }
   });
+
+  it("ships an opt-in upstream-sync workflow that guards minorcell/mshare and defaults to Upgrade PRs", () => {
+    const workflow = readRepoFile(".github/workflows/sync-upstream.yml");
+    expect(workflow).toContain("github.repository != 'minorcell/mshare'");
+    expect(workflow).toContain("vars.ENABLE_UPSTREAM_SYNC == 'true'");
+    expect(workflow).toContain("workflow_dispatch:");
+    expect(workflow).toContain("gh pr create");
+    expect(workflow).toContain("https://api.github.com/repos/minorcell/mshare/releases/latest");
+  });
 });

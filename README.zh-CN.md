@@ -146,6 +146,14 @@ pnpm deploy:worker
 - **Secrets**：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`（可选 `NPM_TOKEN`、`CODECOV_TOKEN`）
 - **Variables**：`MSHARE_DOMAIN`（如 `share.example.com`）、`MSHARE_KV_ID`、`MSHARE_R2_BUCKET`（默认 `mshare-assets`），以及可选的 `MSHARE_ADMIN_HOST`（如 `admin.share.example.com`，开启独立管理域同源隔离）与 `MSHARE_TURNSTILE_SITE_KEY`（配合 Worker Secret `TURNSTILE_SECRET_KEY`）
 
+### 版本提醒与升级
+
+有新版本发布时，管理后台顶栏会出现可关闭的升级提示与操作指引（可通过 `DISABLE_UPDATE_CHECK="true"` 关闭），CLI 也会在 `stderr` 给出非阻塞提示（可通过 `MSHARE_NO_UPDATE_CHECK=1` 关闭，`CI=true` 与 `--json` 下自动静默）。
+
+- **一键部署用户（Cloudflare Workers Builds）**：在你的 Fork 仓库手动运行内置的 **Sync Upstream Release** GitHub Actions 工作流（或设置仓库变量 `ENABLE_UPSTREAM_SYNC=true` 开启每周自动检查），它会自动提一个升级 PR；点一次 Merge 即可触发 Cloudflare 自动重新部署。
+- **手动 / Wrangler 部署**：`git pull origin main && pnpm install && pnpm deploy:worker`
+- **本地 CLI 升级**：`npm install -g @minorcell/mshare@latest`
+
 ---
 
 ## 日常使用

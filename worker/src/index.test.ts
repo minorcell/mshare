@@ -6,6 +6,7 @@ import type { Env, KVStore, R2BucketLike, R2ObjectLike } from "./env.ts";
 import { cookieNameFor } from "./gate.ts";
 import worker, { handleFetch, handleScheduled } from "./index.ts";
 import { ShareStore } from "./share.ts";
+import { WORKER_VERSION } from "./version.ts";
 
 const ADMIN_TOKEN = "admin-tok";
 const ADMIN_SECRET = "admin-sec";
@@ -123,7 +124,9 @@ describe("worker index", () => {
 
     const health = await worker.fetch(new Request(`${ORIGIN}/healthz`), env);
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ status: "ok" });
+    const healthBody = (await health.json()) as Record<string, unknown>;
+    expect(healthBody).toEqual({ status: "ok" });
+    expect(healthBody).not.toHaveProperty("workerVersion");
 
     const robots = await handleFetch(new Request(`${ORIGIN}/robots.txt`), env, NOW_MS);
     expect(robots.status).toBe(200);
@@ -137,6 +140,9 @@ describe("worker index", () => {
 
   it("将 /api/* 路由转发至管理处理器", async () => {
     const env = createTestEnv();
+    const unauthMeta = await handleFetch(new Request(`${ORIGIN}/api/meta`), env, NOW_MS);
+    expect(unauthMeta.status).toBe(401);
+
     const res = await handleFetch(
       new Request(`${ORIGIN}/api/shares`, {
         headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
@@ -145,7 +151,11 @@ describe("worker index", () => {
       NOW_MS,
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ items: [] });
+    expect(await res.json()).toEqual({
+      items: [],
+      workerVersion: WORKER_VERSION,
+      updateCheckDisabled: false,
+    });
   });
 
   it("serves /_portal/* static assets in single-domain mode and returns 404 for unknown portal paths", async () => {

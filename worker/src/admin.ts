@@ -20,6 +20,7 @@ import {
   type ShareMode,
   type ShareRecord,
 } from "./share.ts";
+import { WORKER_VERSION } from "./version.ts";
 
 /** 管理接口对外展示的分享项视图（包含解密后的口令与可直接复制的完整分享链接） */
 export interface ShareAdminView {
@@ -157,6 +158,12 @@ function resolveShareOrigin(env: Env, fallbackOrigin: string): string {
   return configured || fallbackOrigin;
 }
 
+/** Return true when DISABLE_UPDATE_CHECK is set to "true" or "1". */
+export function isUpdateCheckDisabled(env: Pick<Env, "DISABLE_UPDATE_CHECK">): boolean {
+  const raw = (env.DISABLE_UPDATE_CHECK ?? "").trim().toLowerCase();
+  return raw === "true" || raw === "1";
+}
+
 /** 处理 /api/* 全部管理请求 */
 export async function handleAdminRequest(
   request: Request,
@@ -242,6 +249,14 @@ export async function handleAdminRequest(
   const store = new ShareStore(env.SHARES_KV);
   const shareOrigin = resolveShareOrigin(env, url.origin);
 
+  // GET /api/meta: authenticated runtime metadata (version + update-check opt-out)
+  if (request.method === "GET" && path === "/meta") {
+    return jsonResponse({
+      workerVersion: WORKER_VERSION,
+      updateCheckDisabled: isUpdateCheckDisabled(env),
+    });
+  }
+
   // POST /api/cleanup：手动触发过期与孤儿 R2 对象清理
   if (request.method === "POST" && path === "/cleanup") {
     const summary = await sweepStaleAssets(env, { nowMs });
@@ -254,7 +269,11 @@ export async function handleAdminRequest(
     const items = await Promise.all(
       records.map((r) => toAdminView(r, store, shareOrigin, env.ADMIN_SECRET, nowMs)),
     );
-    return jsonResponse({ items });
+    return jsonResponse({
+      items,
+      workerVersion: WORKER_VERSION,
+      updateCheckDisabled: isUpdateCheckDisabled(env),
+    });
   }
 
   // PUT /api/shares/:slug/revisions/:rev/files/:filePath...

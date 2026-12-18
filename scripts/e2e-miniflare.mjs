@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
+const PKG_VERSION = JSON.parse(readFileSync(resolve("package.json"), "utf-8")).version;
 
 const tempDir = mkdtempSync(join(tmpdir(), "mshare-e2e-"));
 const cliHome = join(tempDir, "home");
@@ -95,7 +97,7 @@ function startWrangler({ name, port, inspectorPort, vars, configPath: existingCo
 }
 
 function runCli(args) {
-  const childEnv = { ...process.env, HOME: cliHome };
+  const childEnv = { ...process.env, HOME: cliHome, MSHARE_NO_UPDATE_CHECK: "1" };
   delete childEnv.MSHARE_URL;
   delete childEnv.MSHARE_ADMIN_TOKEN;
   return execFileSync(process.execPath, [cliEntry, ...args], {
@@ -761,6 +763,23 @@ async function run() {
   assert.equal(tplReadRes.status, 200);
   assert.equal(await tplReadRes.text(), "<h1>Root Template E2E OK</h1>");
 
+  // 10. Version awareness contract on real Miniflare Worker & CLI
+  const healthCheck = await (await fetch(`${tplBaseUrl}/healthz`)).json();
+  assert.deepEqual(healthCheck, { status: "ok" });
+  assert.equal((await fetch(`${tplBaseUrl}/api/meta`)).status, 401);
+  const authMetaRes = await fetch(`${tplBaseUrl}/api/meta`, {
+    headers: { Cookie: tplAdminCookie },
+  });
+  assert.equal(authMetaRes.status, 200);
+  assert.deepEqual(await authMetaRes.json(), {
+    workerVersion: PKG_VERSION,
+    updateCheckDisabled: false,
+  });
+  const whoamiJson = JSON.parse(runCli(["whoami", "--json"]));
+  assert.equal(whoamiJson.cliVersion, PKG_VERSION);
+  assert.equal(whoamiJson.workerVersion, PKG_VERSION);
+  assert.equal(whoamiJson.updateAvailable, false);
+
   console.log("Miniflare + CLI E2E passed:", {
     apiCodes,
     missCodes,
@@ -771,6 +790,7 @@ async function run() {
     optInIndexable: "ok",
     dualOriginIsolation: "ok",
     rootTemplateAutoProvision: "ok",
+    versionAwareness: PKG_VERSION,
   });
 }
 

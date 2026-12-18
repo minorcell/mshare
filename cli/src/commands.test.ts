@@ -9,6 +9,7 @@ import { loadConfig, saveConfig } from "./config.ts";
 const ENV = {
   MSHARE_URL: "https://share.example.com",
   MSHARE_ADMIN_TOKEN: "admin-tok",
+  MSHARE_NO_UPDATE_CHECK: "1",
 };
 
 function makeView(overrides: Partial<ShareAdminView> = {}): ShareAdminView {
@@ -154,14 +155,19 @@ describe("cli commands", () => {
       const lines: string[] = [];
       await runCli(["whoami"], {
         configPath: cfgPath,
-        env: {},
+        env: { MSHARE_NO_UPDATE_CHECK: "1" },
+        version: "0.3.7",
         fetchImpl: async () =>
-          new Response(JSON.stringify({ items: [makeView()] }), { status: 200 }),
+          new Response(JSON.stringify({ items: [makeView()], workerVersion: "0.3.7" }), {
+            status: 200,
+          }),
         stdout: (l) => lines.push(l),
       });
       expect(lines).toEqual([
         "URL:     https://share.example.com",
         "Source:  file",
+        "CLI:     v0.3.7",
+        "Worker:  v0.3.7",
         "Status:  ok (1 shares)",
       ]);
 
@@ -169,6 +175,7 @@ describe("cli commands", () => {
       await runCli(["whoami", "--json"], {
         configPath: cfgPath,
         env: ENV,
+        version: "0.3.7",
         fetchImpl: async () => new Response(JSON.stringify({ items: [] }), { status: 200 }),
         stdout: (l) => jsonLines.push(l),
       });
@@ -177,6 +184,94 @@ describe("cli commands", () => {
         source: "env",
         authenticated: true,
         shares: 0,
+        cliVersion: "0.3.7",
+        updateAvailable: false,
+      });
+
+      // Update awareness: hints go strictly to stderr; --json exposes updateAvailable & latestVersion cleanly on stdout
+      const errLines: string[] = [];
+      const updLines: string[] = [];
+      const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      await runCli(["whoami"], {
+        configPath: cfgPath,
+        env: {},
+        version: "0.3.6",
+        nowMs: 1_700_000_000_000,
+        fetchImpl: async (url) => {
+          if (String(url).includes("registry.npmjs.org")) {
+            return new Response(JSON.stringify({ version: "0.4.0" }), { status: 200 });
+          }
+          return new Response(JSON.stringify({ items: [], workerVersion: "0.3.5" }), {
+            status: 200,
+          });
+        },
+        stdout: (l) => updLines.push(l),
+        stderr: (l) => errLines.push(l),
+      });
+      expect(updLines).toContain("CLI:     v0.3.6");
+      expect(updLines).toContain("Worker:  v0.3.5");
+      expect(errLines).toEqual([
+        "Update available for mshare CLI: v0.3.6 -> v0.4.0 (run: npm install -g @minorcell/mshare@latest)",
+        "Update available for mshare Worker: v0.3.5 -> v0.4.0 (see: https://github.com/minorcell/mshare/releases/latest)",
+      ]);
+
+      // Default stderr fallback (console.error) on list when cached update exists
+      await runCli(["list"], {
+        configPath: cfgPath,
+        env: {},
+        version: "0.3.6",
+        nowMs: 1_700_000_001_000,
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ items: [], workerVersion: "0.3.5" }), { status: 200 }),
+        stdout: () => {},
+      });
+      expect(errSpy).toHaveBeenCalledWith(
+        expect.stringContaining("Update available for mshare CLI"),
+      );
+
+      // --json whoami returns workerVersion, updateAvailable, and latestVersion without polluting stdout
+      const updJsonLines: string[] = [];
+      const updJsonErr: string[] = [];
+      await runCli(["whoami", "--json"], {
+        configPath: cfgPath,
+        env: {},
+        version: "0.3.6",
+        nowMs: 1_700_000_001_000,
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ items: [makeView()], workerVersion: "0.3.5" }), {
+            status: 200,
+          }),
+        stdout: (l) => updJsonLines.push(l),
+        stderr: (l) => updJsonErr.push(l),
+      });
+      expect(updJsonErr).toEqual([]);
+      expect(JSON.parse(updJsonLines[0])).toEqual({
+        baseUrl: "https://share.example.com",
+        source: "file",
+        authenticated: true,
+        shares: 1,
+        cliVersion: "0.3.6",
+        workerVersion: "0.3.5",
+        updateAvailable: true,
+        latestVersion: "0.4.0",
+      });
+
+      // CLI up-to-date while Worker is outdated still flags updateAvailable
+      const workerOnlyJson: string[] = [];
+      await runCli(["whoami", "--json"], {
+        configPath: cfgPath,
+        env: {},
+        version: "0.4.0",
+        nowMs: 1_700_000_001_000,
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ items: [], workerVersion: "0.3.5" }), { status: 200 }),
+        stdout: (l) => workerOnlyJson.push(l),
+      });
+      expect(JSON.parse(workerOnlyJson[0])).toMatchObject({
+        cliVersion: "0.4.0",
+        workerVersion: "0.3.5",
+        updateAvailable: true,
+        latestVersion: "0.4.0",
       });
 
       const logoutLines: string[] = [];

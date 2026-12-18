@@ -161,13 +161,15 @@ describe("portal", () => {
       expect(source, `${name} must not assign raw innerHTML`).not.toContain("innerHTML");
     }
 
-    // localStorage is permitted ONLY for UI theme preference (mshare_theme) across all portal files
+    // localStorage is permitted ONLY for non-secret UI state (theme + update-check cache/dismiss)
     const combined = `${html}\n${apiJs}\n${appJs}`;
     expect(combined).not.toContain("localStorage[");
     const localStorageMatches = combined.match(/localStorage\.[a-zA-Z]+\([^)]*\)/g) ?? [];
     expect(localStorageMatches.length).toBeGreaterThan(0);
     for (const call of localStorageMatches) {
-      expect(call).toMatch(/^localStorage\.(getItem|setItem)\("mshare_theme"/);
+      expect(call).toMatch(
+        /^localStorage\.(getItem|setItem)\(\s*"(mshare_theme|mshare_update_check_v1|mshare_dismissed_update_version)"/,
+      );
     }
 
     // Same-origin credentialed session, cleanup, and atomic revision upload + commit flow
@@ -261,5 +263,29 @@ describe("portal", () => {
     expect(appJs).toContain("this.uploadPresetSlug");
     expect(apiJs).toContain("options.description !== undefined");
     expect(apiJs).toContain("commitPayload.description = options.description");
+  });
+
+  it("includes version awareness pill, upgrade guide modal, 24h cache, and DISABLE_UPDATE_CHECK opt-out", async () => {
+    const [html, css, appJs] = await Promise.all([
+      renderPortalPage().text(),
+      servePortalAsset("/_portal/styles.css")!.text(),
+      servePortalAsset("/_portal/app.js")!.text(),
+    ]);
+
+    expect(html).toContain("update-pill");
+    expect(html).toContain("openUpgradeModal()");
+    expect(html).toContain("Update Available");
+    expect(html).toContain("dismissUpdate()");
+    expect(html).toContain("npm install -g @minorcell/mshare@latest");
+    expect(html).toContain("git pull origin main && pnpm install && pnpm deploy:worker");
+
+    expect(css).toContain(".update-pill");
+    expect(css).toContain(".upgrade-ver-row");
+
+    expect(appJs).toContain("updateCheckDisabled");
+    expect(appJs).toContain("checkForUpdates:");
+    expect(appJs).toContain("https://api.github.com/repos/minorcell/mshare/releases/latest");
+    expect(appJs).toContain("mshare_update_check_v1");
+    expect(appJs).toContain("mshare_dismissed_update_version");
   });
 });
