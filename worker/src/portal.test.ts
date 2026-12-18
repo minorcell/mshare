@@ -108,6 +108,7 @@ describe("portal", () => {
     expect(html).toContain('<meta name="robots" content="noindex, nofollow" />');
     expect(html).toContain("mshare gateway");
     expect(html).toContain("Powered by");
+    expect(html).toContain("https://share.minorcell.dev/mshare/");
     expect(html).toContain("https://github.com/minorcell/mshare");
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toContain(LOGO_URL);
@@ -118,6 +119,24 @@ describe("portal", () => {
     expect(html).not.toContain("Admin Portal");
     expect(html).not.toContain("<script");
     expect(CJK_REGEX.test(html)).toBe(false);
+    expect(/\{\{[^}]+\}\}/.test(html)).toBe(false);
+  });
+
+  it("renders white-label gateway landing page without mshare branding when hideBranding is true", async () => {
+    const res = renderGatewayPage(true);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    assertPortalSecurityHeaders(res);
+
+    const html = await res.text();
+    expect(html).toContain("<title>Static Sharing Gateway</title>");
+    expect(html).toContain("<h1>Static Sharing Gateway</h1>");
+    expect(html).toContain("Open a direct share link to view content.");
+    expect(html).not.toContain("mshare");
+    expect(html).not.toContain(LOGO_URL);
+    expect(html).not.toContain('rel="icon"');
+    expect(html).not.toContain("<footer");
     expect(/\{\{[^}]+\}\}/.test(html)).toBe(false);
   });
 

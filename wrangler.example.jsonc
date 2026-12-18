@@ -66,11 +66,12 @@
       },
     },
   ],
-  // Optional: enable dedicated admin hostname isolation and/or Cloudflare Turnstile
+  // Optional: enable dedicated admin hostname isolation, Cloudflare Turnstile, or white-label mode
   // Add { "pattern": "admin.share.example.com", "custom_domain": true } to `routes` when using ADMIN_HOST.
   // "vars": {
   //   "ADMIN_HOST": "admin.share.example.com",
   //   "SHARE_ORIGIN": "https://share.example.com",
   //   "TURNSTILE_SITE_KEY": "REPLACE_WITH_TURNSTILE_SITE_KEY",
+  //   "HIDE_BRANDING": "true",
   // },
 }

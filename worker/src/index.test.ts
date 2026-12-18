@@ -1188,4 +1188,116 @@ describe("worker index", () => {
       assertNotFoundWithSecurityHeaders(adminRes, await adminRes.text());
     });
   });
+
+  describe("visitor status pages and HIDE_BRANDING opt-out", () => {
+    it("renders branded 404 HTML for browser requests to unknown slugs without reflecting the slug, while keeping MISS_RATE_LIMITER first", async () => {
+      const env = createTestEnv();
+      let calls = 0;
+      env.MISS_RATE_LIMITER = {
+        limit: async () => {
+          calls += 1;
+          return { success: calls <= 1 };
+        },
+      };
+
+      const browserHeaders = {
+        Accept: "text/html,application/xhtml+xml",
+        "Sec-Fetch-Dest": "document",
+      };
+
+      const res404 = await handleFetch(
+        new Request(`${ORIGIN}/nonexistent-secret-slug/`, { headers: browserHeaders }),
+        env,
+        NOW_MS,
+      );
+      expect(res404.status).toBe(404);
+      expect(res404.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+      expect(res404.headers.get("X-Frame-Options")).toBe("DENY");
+      expect(res404.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      const html = await res404.text();
+      expect(html).toContain("Share not found");
+      expect(html).toContain("404 · NOT FOUND");
+      expect(html).toContain("https://share.minorcell.dev/mshare/");
+      expect(html).not.toContain("nonexistent-secret-slug");
+
+      const res429 = await handleFetch(
+        new Request(`${ORIGIN}/another-missing/`, { headers: browserHeaders }),
+        env,
+        NOW_MS,
+      );
+      expect(res429.status).toBe(429);
+      expect(res429.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+      expect(res429.headers.get("Retry-After")).toBe("60");
+    });
+
+    it("propagates HIDE_BRANDING=true across gateway root, unlock gate, and 404/410 status pages without touching hosted HTML", async () => {
+      const env = createTestEnv();
+      env.ADMIN_HOST = "admin.share.example.com";
+      env.SHARE_ORIGIN = ORIGIN;
+      env.HIDE_BRANDING = "true";
+
+      const store = new ShareStore(env.SHARES_KV);
+      const enc = await encryptToken("pass1234", ADMIN_SECRET);
+      await store.put({
+        slug: "client-deck",
+        activeRev: "r_1",
+        mode: "password",
+        encryptedToken: enc,
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        visits: 0,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      });
+      await store.put({
+        slug: "raw-public",
+        activeRev: "r_1",
+        mode: "public",
+        encryptedToken: "",
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        visits: 0,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      });
+      const rawHtml = "<!doctype html><html><body><h1>Untouched</h1></body></html>";
+      await env.ASSETS_R2.put(buildR2Key("raw-public", "r_1", "index.html"), rawHtml);
+
+      const browserHeaders = { Accept: "text/html" };
+
+      const gatewayRes = await handleFetch(
+        new Request(`${ORIGIN}/`, { headers: browserHeaders }),
+        env,
+        NOW_MS,
+      );
+      expect(gatewayRes.status).toBe(200);
+      expect(await gatewayRes.text()).not.toContain("mshare");
+
+      const gateRes = await handleFetch(
+        new Request(`${ORIGIN}/client-deck/`, { headers: browserHeaders }),
+        env,
+        NOW_MS,
+      );
+      expect(gateRes.status).toBe(401);
+      expect(await gateRes.text()).not.toContain("mshare");
+
+      const missingRes = await handleFetch(
+        new Request(`${ORIGIN}/missing-slug/`, { headers: browserHeaders }),
+        env,
+        NOW_MS,
+      );
+      expect(missingRes.status).toBe(404);
+      expect(await missingRes.text()).not.toContain("mshare");
+
+      const hostedRes = await handleFetch(
+        new Request(`${ORIGIN}/raw-public/`, { headers: browserHeaders }),
+        env,
+        NOW_MS,
+      );
+      expect(hostedRes.status).toBe(200);
+      expect(await hostedRes.text()).toBe(rawHtml);
+    });
+  });
 });
