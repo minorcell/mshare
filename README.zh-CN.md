@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/minorcell/mshare"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare" /></a>
+</p>
+
+<p align="center">
   <a href="https://www.npmjs.com/package/@minorcell/mshare"><img src="https://img.shields.io/npm/v/@minorcell/mshare?color=18181B" alt="npm version" /></a>
   <a href="https://www.npmjs.com/package/@minorcell/mshare"><img src="https://img.shields.io/npm/dt/@minorcell/mshare?color=18181B" alt="npm downloads" /></a>
   <a href="https://github.com/minorcell/mshare/actions/workflows/ci.yml"><img src="https://github.com/minorcell/mshare/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -23,7 +27,7 @@
   <a href="./README.md">English</a> &nbsp;·&nbsp;
   中文 &nbsp;·&nbsp;
   <a href="https://share.minorcell.dev/mshare/">在线体验页</a> &nbsp;·&nbsp;
-  <a href="#3-分钟自部署">一键部署到 Cloudflare</a> &nbsp;·&nbsp;
+  <a href="#3-分钟自部署">自部署指南</a> &nbsp;·&nbsp;
   <a href="https://share.minorcell.dev/mshare/llms.txt">llms.txt</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
 </p>
