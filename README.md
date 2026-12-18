@@ -32,9 +32,7 @@
   <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
 </p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/social-preview.png" alt="mshare — Share your HTML fast and privately" width="100%" />
-</p>
+https://github.com/user-attachments/assets/5ba65187-2970-416c-b3db-a9740805a7e0
 
 ---
 
