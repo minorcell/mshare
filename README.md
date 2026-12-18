@@ -158,9 +158,9 @@ pnpm deploy:worker
 npm install -g @minorcell/mshare
 mshare login --url https://share.example.com --token <ADMIN_TOKEN>
 
-# Publish a file or folder (defaults to token mode + 7d TTL)
+# Publish a file or folder (defaults to token mode + 7d TTL + 12-char unambiguous token)
 mshare deploy ./dist --slug demo --ttl 7d
-mshare deploy ./report.html --slug q4-report --ttl 7d          # Single file maps to index.html
+mshare deploy ./report.html --slug q4-report --desc "Q4 leadership brief" --ttl 7d
 mshare deploy ./dist --slug app-demo --spa --ttl 14d           # Enable SPA fallback routing
 mshare deploy ./dist --slug secret --mode password             # Password gate only (no ?token=)
 mshare deploy ./site --slug docs --public --indexable --ttl never
@@ -168,9 +168,9 @@ mshare deploy ./site --slug docs --public --indexable --ttl never
 # Manage shares
 mshare whoami                                                  # Check active gateway & auth status
 mshare list --status active                                    # Filter by active | expired | disabled
-mshare info q4-report                                          # Inspect visits, mode, indexable, revision & token
+mshare info q4-report                                          # Inspect description, visits, mode, indexable, revision & token
 mshare rotate q4-report                                        # Rotate token (or --all for all active shares)
-mshare update q4-report --ttl 14d --rotate-token               # Extend TTL, rotate token, or toggle --indexable/--no-indexable
+mshare update q4-report --desc "Updated Q4 brief" --ttl 14d    # Update description, extend TTL, rotate token, or toggle indexing
 mshare revoke q4-report                                        # Revoke immediately (HTTP 410)
 mshare delete q4-report                                        # Delete KV metadata and R2 objects
 mshare prune --dry-run                                         # Preview & clean up all expired shares
@@ -184,7 +184,7 @@ Once installed (`npx skills add minorcell/skills --skill mshare`), just ask your
 
 ### 3. Built-in Admin Portal
 
-Open your admin host (`https://admin.share.example.com/` when `ADMIN_HOST` is set, or `https://<your-domain>/` in single-domain mode) and sign in with `ADMIN_TOKEN` to manage all shares — copy links, toggle `Index`/`Noindex` on public shares, extend +7d, rotate tokens, revoke, delete, or trigger R2 cleanup.
+Open your admin host (`https://admin.share.example.com/` when `ADMIN_HOST` is set, or `https://<your-domain>/` in single-domain mode) and sign in with `ADMIN_TOKEN` to publish single HTML files or static folders via drag-and-drop (**+ New Share**), filter by slug or description, toggle availability with an online/offline switch, and manage modes, expiration presets, passcodes, indexing, or R2 cleanup from the slide-over **Manage** drawer.
 
 ---
 
