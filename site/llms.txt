@@ -35,11 +35,11 @@ npm install -g @minorcell/mshare
 # Save and verify admin gateway credentials
 mshare login --url https://admin.share.example.com --token <ADMIN_TOKEN>
 
-# Publish a private share (default: mode=token, ttl=7d)
-mshare deploy ./dist --slug client-demo
+# Publish a private share (default: mode=token, ttl=7d, 12-char unambiguous token)
+mshare deploy ./dist --slug client-demo --desc "Client live prototype"
 
 # Publish with separate password gate (URL ?token= disabled)
-mshare deploy ./report.html --slug q4-report --mode password --ttl 48h
+mshare deploy ./report.html --slug q4-report --desc "Q4 report" --mode password --ttl 48h
 
 # Publish a public, search-engine-indexable site
 mshare deploy ./site --slug mshare --public --indexable --ttl never

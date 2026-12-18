@@ -157,7 +157,7 @@
     faq_4_a:
       "可以。在网页后台点一下“Revoke”或敲一行 mshare revoke 命令，链接就会停用；随时也可以轮换口令/密码或延长有效期。",
     eng_note:
-      "给工程师的底层信息：MIT 开源 · Cloudflare Workers + R2 + KV · 可选独立 ADMIN_HOST 域名隔离 · 133 项测试（100% 覆盖率）+ 真实 Miniflare E2E。",
+      "给工程师的底层信息：MIT 开源 · Cloudflare Workers + R2 + KV · 可选独立 ADMIN_HOST 域名隔离 · 203 项测试（100% 覆盖率）+ 真实 Miniflare E2E。",
     eng_link: "在 GitHub 查看技术架构 →",
     foot_note: "MIT 开源 · 你正在浏览的这个页面本身就托管在 mshare 上。",
   };

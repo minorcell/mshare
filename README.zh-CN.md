@@ -158,9 +158,9 @@ pnpm deploy:worker
 npm install -g @minorcell/mshare
 mshare login --url https://share.example.com --token <ADMIN_TOKEN>
 
-# 发布目录或单文件 HTML（默认 token 模式 + 7 天自动过期）
+# 发布目录或单文件 HTML（默认 token 模式 + 7 天自动过期 + 12 位无歧义短口令）
 mshare deploy ./dist --slug demo --ttl 7d
-mshare deploy ./report.html --slug q4-report --ttl 7d          # 单文件自动映射为 index.html
+mshare deploy ./report.html --slug q4-report --desc "Q4 汇报材料" --ttl 7d
 mshare deploy ./dist --slug app-demo --spa --ttl 14d           # 开启 SPA 路由回退
 mshare deploy ./dist --slug secret --mode password             # 仅口令页进入，URL 不带明文 token
 mshare deploy ./site --slug docs --public --indexable --ttl never
@@ -168,9 +168,9 @@ mshare deploy ./site --slug docs --public --indexable --ttl never
 # 管理已发布分享项
 mshare whoami                                                  # 查看当前登录网关与鉴权状态
 mshare list --status active                                    # 按状态过滤 active | expired | disabled
-mshare info q4-report                                          # 查看访问次数、模式、收录状态、版本与口令
+mshare info q4-report                                          # 查看备注、访问次数、模式、收录状态、版本与口令
 mshare rotate q4-report                                        # 滚动访问口令（传 --all 可批量轮换全部在线受控项）
-mshare update q4-report --ttl 14d --rotate-token               # 续期、轮换口令或切换 --indexable/--no-indexable
+mshare update q4-report --desc "更新版汇报" --ttl 14d           # 修改备注、续期、轮换口令或切换 --indexable/--no-indexable
 mshare revoke q4-report                                        # 立即下线（返回 410）
 mshare delete q4-report                                        # 彻底删除 KV 与 R2 文件
 mshare prune --dry-run                                         # 预览并批量清理全部已过期分享项
@@ -184,7 +184,7 @@ mshare prune --dry-run                                         # 预览并批量
 
 ### 3. 内置 Web 管理后台（Admin Portal）
 
-访问管理域名（配置 `ADMIN_HOST` 时为 `https://admin.share.example.com/`，单域名模式为 `https://<your-domain>/`）并用 `ADMIN_TOKEN` 登录，可统一查看所有分享状态与访问次数，一键复制链接、切换公开页 `Index`/`Noindex`、续期 +7 天、轮换口令、撤回、删除或手动触发 R2 清理。
+访问管理域名（配置 `ADMIN_HOST` 时为 `https://admin.share.example.com/`，单域名模式为 `https://<your-domain>/`）并用 `ADMIN_TOKEN` 登录，支持通过 **+ New Share** 浏览器拖拽直发单文件 HTML 或静态目录、按 slug 与备注检索、通过开关一键在线/下线，并在右侧 **Manage** 抽屉内统一管理访问模式、过期时间、口令轮换、公开收录或触发 R2 清理。
 
 ---
 
