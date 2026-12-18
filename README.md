@@ -188,15 +188,13 @@ Open your admin host (`https://admin.share.example.com/` when `ADMIN_HOST` is se
 
 ---
 
-## Security & Architecture
+## Privacy & Security
 
-- **Full subresource blocking**: Unauthenticated, revoked, or expired shares return `401` / `410` for every file including `.js`, `.json`, `.css`, and images.
-- **Origin isolation (`ADMIN_HOST`) & white-label option (`HIDE_BRANDING`)**: Set `ADMIN_HOST` and `SHARE_ORIGIN` to serve the Admin Portal (`/`) and Admin API (`/api/*`) on a dedicated origin, while the share domain serves `/<slug>/*` plus an Nginx-style minimal gateway page at `/`. Set `HIDE_BRANDING="true"` to remove `mshare` branding and links from visitor-facing unlock, status (`410`/`404`), and gateway pages (user-published HTML is never modified).
-- **HttpOnly session cookies & CSRF protection**: Admin Portal uses HMAC-SHA256 signed `HttpOnly; Secure; SameSite=Strict` cookies scoped to `/api` with same-origin checks on mutations (never `sessionStorage` / `localStorage`). Verified share sessions use `Path=/<slug>/; HttpOnly; Secure; SameSite=Lax`.
-- **Encrypted tokens & decoupled counters**: Share tokens are encrypted with AES-GCM in KV and verified in constant time; visit counters live in separate `visits:<slug>` KV keys so reads never overwrite share state.
-- **Opt-in indexing & Agent discovery**: All shares send `X-Robots-Tag: noindex, nofollow` by default. Only active, non-expired `public` shares marked `--indexable` omit `X-Robots-Tag`, appear in dynamic `/robots.txt`, and are listed in root `/llms.txt` when they include an `llms.txt` file.
-- **Built-in rate limiting, Turnstile & R2 cleanup**: Ships with Workers native `ratelimits` (`UNLOCK_RATE_LIMITER`, `API_AUTH_RATE_LIMITER`, `MISS_RATE_LIMITER`), optional Cloudflare Turnstile on `/_unlock`, and a daily Cron Trigger (`0 3 * * *`) + `POST /api/cleanup` to sweep expired shares (7d grace), superseded revisions, and orphan uploads (>24h).
-- **100% test coverage + real Miniflare E2E**: Enforced in CI (`pnpm check`, `pnpm test:pack`, `pnpm test:e2e:worker`).
+- **Every file is protected, not just the entry page**: Until a visitor unlocks a share — or once it expires or is revoked — every asset inside it (HTML, CSS, JS, JSON, and images) is blocked, so nobody can bypass the gate by guessing file paths.
+- **Hidden from search engines by default**: All shares stay unindexed unless you explicitly opt in for a public page, keeping internal reports and drafts out of search results and crawlers.
+- **Built-in protection against password guessing**: Unlock pages are rate-limited out of the box, with optional Cloudflare Turnstile verification for sensitive shares.
+- **Isolated admin access & zero tampering**: You can put the Admin Portal on its own separate domain (`ADMIN_HOST`) away from shared links. Your uploaded HTML is served untouched, and optional white-label mode (`HIDE_BRANDING`) removes `mshare` branding from unlock and status pages.
+- **Instant revocation & automatic cleanup**: Expired or revoked links stop working immediately, and a daily background job clears out old files and superseded versions so your R2 bucket stays tidy.
 
 ---
 
