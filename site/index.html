@@ -107,7 +107,7 @@
 
           <div class="hero-cta">
             <a class="btn btn-lg btn-primary" href="#start" data-i18n="cta_start">
-              Set up in 3 min with AI
+              Deploy to Cloudflare
             </a>
             <a
               class="btn btn-lg"
@@ -250,12 +250,12 @@
           <div class="grid-3">
             <article class="feature-card">
               <span class="card-label">Step 01</span>
-              <h3 data-i18n="s1_t">Let your AI set it up once</h3>
+              <h3 data-i18n="s1_t">Deploy once in one click</h3>
               <p data-i18n="s1_p">
-                Paste one sentence into Cursor or Claude Code. It connects to your free Cloudflare
-                account and sets everything up for you automatically.
+                Click Deploy to Cloudflare in your browser — or paste one prompt into Cursor or
+                Claude Code. KV, R2, and secrets are set up in your own free Cloudflare account.
               </p>
-              <div class="code-snippet" data-i18n="s1_c">~3 minutes · one-time setup</div>
+              <div class="code-snippet" data-i18n="s1_c">1-click browser deploy · no git clone</div>
             </article>
 
             <article class="feature-card">
@@ -341,18 +341,26 @@
         <div class="wrap">
           <div class="section-head">
             <div class="section-kicker" data-i18n="dep_kicker">Get started</div>
-            <h2 data-i18n="dep_h2">Have your own private sharing link in 3 minutes.</h2>
+            <h2 data-i18n="dep_h2">Deploy your private gateway in minutes.</h2>
             <p data-i18n="dep_p">
-              The easiest way is to let your AI coding tool handle the setup. Prefer doing it by
-              hand? Switch to the manual tab.
+              Deploy straight from your browser with one click — no git clone needed. You can also
+              let an AI coding agent set up a custom domain, or deploy manually.
             </p>
           </div>
 
           <div class="deploy-box">
             <div class="deploy-head">
               <div class="segmented" id="deployTabs" role="tablist">
-                <button type="button" class="active" data-deploy="ai" data-i18n="dep_tab_ai">
-                  Let AI set it up (Easiest)
+                <button
+                  type="button"
+                  class="active"
+                  data-deploy="cloudflare"
+                  data-i18n="dep_tab_cf"
+                >
+                  1-Click Cloudflare (Fastest)
+                </button>
+                <button type="button" data-deploy="ai" data-i18n="dep_tab_ai">
+                  Let AI set it up
                 </button>
                 <button type="button" data-deploy="manual" data-i18n="dep_tab_manual">
                   Manual setup
@@ -364,12 +372,39 @@
                 type="button"
                 data-i18n="btn_copy_deploy"
               >
-                Copy prompt
+                Copy CLI login
               </button>
             </div>
 
             <div class="deploy-body">
-              <div id="deploy-ai">
+              <div id="deploy-cloudflare">
+                <p class="deploy-note" data-i18n="dep_cf_note">
+                  Automatically provisions <code>SHARES_KV</code> and <code>ASSETS_R2</code> in your
+                  own Cloudflare account and prompts for <code>ADMIN_TOKEN</code> and
+                  <code>ADMIN_SECRET</code>.
+                </p>
+                <div class="cf-deploy-row">
+                  <a
+                    class="cf-deploy-link"
+                    href="https://deploy.workers.cloudflare.com/?url=https://github.com/minorcell/mshare"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <img
+                      src="https://deploy.workers.cloudflare.com/button"
+                      alt="Deploy to Cloudflare"
+                    />
+                  </a>
+                  <span class="cf-deploy-hint" data-i18n="dep_cf_hint">
+                    After deploy, open your Worker URL for the Admin Portal or sign in with the CLI:
+                  </span>
+                </div>
+                <pre class="prompt-pre" id="cfCliText">
+npm install -g @minorcell/mshare
+mshare login --url https://&lt;your-worker&gt;.workers.dev --token &lt;ADMIN_TOKEN&gt;</pre>
+              </div>
+
+              <div id="deploy-ai" class="hidden">
                 <p class="deploy-note" data-i18n="dep_ai_note">
                   Copy and paste this into Cursor, Claude Code, Codex, or Antigravity. It will guide
                   you step by step and set everything up in your own free Cloudflare account.
@@ -387,9 +422,6 @@ then follow its self-hosting steps to deploy minorcell/mshare to my own Cloudfla
                 <pre class="prompt-pre" id="manualCmdText">
 git clone https://github.com/minorcell/mshare.git &amp;&amp; cd mshare
 pnpm install
-wrangler kv namespace create SHARES_KV
-wrangler r2 bucket create mshare-assets
-cp wrangler.example.jsonc wrangler.jsonc
 wrangler secret put ADMIN_TOKEN
 wrangler secret put ADMIN_SECRET
 pnpm deploy:worker</pre>

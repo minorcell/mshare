@@ -2,6 +2,7 @@ node_modules/
 dist/
 coverage/
 .wrangler/
-wrangler.jsonc
+wrangler.local.jsonc
+wrangler.deploy.jsonc
 .dev.vars
 .DS_Store

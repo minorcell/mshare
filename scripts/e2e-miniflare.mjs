@@ -16,24 +16,33 @@ writeFileSync(join(fixtureDir, "index.html"), "<h1>CLI E2E Preview</h1>");
 writeFileSync(join(fixtureDir, "llms.txt"), "# CLI E2E Docs\n\n> Fixture llms.txt\n");
 writeFileSync(join(fixtureDir, "assets", "app.a1b2c3d4.js"), 'console.log("e2e-hashed");');
 
-function startWrangler({ name, port, inspectorPort, vars }) {
-  const configPath = join(tempDir, `${name}.jsonc`);
+function startWrangler({ name, port, inspectorPort, vars, configPath: existingConfigPath }) {
   const persistDir = join(tempDir, `state-${name}`);
-  const config = {
-    name,
-    main: resolve("worker/src/index.ts"),
-    compatibility_date: "2026-12-12",
-    rules: [{ type: "Text", globs: ["**/*.html"], fallthrough: true }],
-    kv_namespaces: [{ binding: "SHARES_KV", id: `${name}-kv` }],
-    r2_buckets: [{ binding: "ASSETS_R2", bucket_name: name }],
-    ratelimits: [
-      { name: "UNLOCK_RATE_LIMITER", namespace_id: "1001", simple: { limit: 2, period: 10 } },
-      { name: "API_AUTH_RATE_LIMITER", namespace_id: "1002", simple: { limit: 2, period: 10 } },
-      { name: "MISS_RATE_LIMITER", namespace_id: "1003", simple: { limit: 2, period: 10 } },
-    ],
-    vars,
-  };
-  writeFileSync(configPath, JSON.stringify(config, null, 2));
+  let configPath = existingConfigPath;
+  const extraArgs = [];
+
+  if (existingConfigPath) {
+    for (const [key, value] of Object.entries(vars)) {
+      extraArgs.push("--var", `${key}:${value}`);
+    }
+  } else {
+    configPath = join(tempDir, `${name}.jsonc`);
+    const config = {
+      name,
+      main: resolve("worker/src/index.ts"),
+      compatibility_date: "2026-12-12",
+      rules: [{ type: "Text", globs: ["**/*.html"], fallthrough: true }],
+      kv_namespaces: [{ binding: "SHARES_KV", id: `${name}-kv` }],
+      r2_buckets: [{ binding: "ASSETS_R2", bucket_name: name }],
+      ratelimits: [
+        { name: "UNLOCK_RATE_LIMITER", namespace_id: "1001", simple: { limit: 2, period: 10 } },
+        { name: "API_AUTH_RATE_LIMITER", namespace_id: "1002", simple: { limit: 2, period: 10 } },
+        { name: "MISS_RATE_LIMITER", namespace_id: "1003", simple: { limit: 2, period: 10 } },
+      ],
+      vars,
+    };
+    writeFileSync(configPath, JSON.stringify(config, null, 2));
+  }
 
   const proc = spawn(
     "wrangler",
@@ -50,6 +59,7 @@ function startWrangler({ name, port, inspectorPort, vars }) {
       "--local",
       "--ip",
       "127.0.0.1",
+      ...extraArgs,
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
@@ -130,8 +140,23 @@ const isolatedWorker = startWrangler({
   },
 });
 
+const rootTemplateWorker = startWrangler({
+  name: "mshare-e2e-root-template",
+  configPath: resolve("wrangler.jsonc"),
+  port: 18801,
+  inspectorPort: 19231,
+  vars: {
+    ADMIN_TOKEN: "root-template-e2e-token",
+    ADMIN_SECRET: "root-template-e2e-secret",
+  },
+});
+
 async function run() {
-  await Promise.all([mainWorker.waitForReady(), isolatedWorker.waitForReady()]);
+  await Promise.all([
+    mainWorker.waitForReady(),
+    isolatedWorker.waitForReady(),
+    rootTemplateWorker.waitForReady(),
+  ]);
   const { baseUrl } = mainWorker;
   const auth = { Authorization: "Bearer local-e2e-admin-token" };
 
@@ -508,6 +533,80 @@ async function run() {
   assert.equal(isoAdminLlms.status, 404);
   assert.equal(isoAdminLlms.headers["x-robots-tag"], "noindex, nofollow");
 
+  // 9. Committed root wrangler.jsonc template E2E (auto-provisioned KV without id + R2)
+  const tplBaseUrl = rootTemplateWorker.baseUrl;
+  const tplHealthRes = await fetch(`${tplBaseUrl}/healthz`);
+  assert.equal(tplHealthRes.status, 200);
+  assert.deepEqual(await tplHealthRes.json(), { status: "ok" });
+
+  const tplPortalRes = await fetch(`${tplBaseUrl}/`);
+  assert.equal(tplPortalRes.status, 200);
+  const tplPortalHtml = await tplPortalRes.text();
+  assert.ok(tplPortalHtml.includes("<title>mshare — Admin Portal</title>"));
+  assert.ok(tplPortalHtml.includes("loginForm"));
+
+  const tplLoginRes = await fetch(`${tplBaseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: "root-template-e2e-token" }),
+  });
+  assert.equal(tplLoginRes.status, 200);
+  const tplSetAdminCookie = tplLoginRes.headers.get("set-cookie") ?? "";
+  assert.ok(tplSetAdminCookie.includes("mshare_admin_session="));
+  assert.ok(tplSetAdminCookie.includes("HttpOnly"));
+  assert.ok(tplSetAdminCookie.includes("SameSite=Strict"));
+  const tplAdminCookie = tplSetAdminCookie.split(";")[0];
+
+  const tplUploadRes = await fetch(
+    `${tplBaseUrl}/api/shares/tpl-live/revisions/r1/files/index.html`,
+    {
+      method: "PUT",
+      headers: {
+        Cookie: tplAdminCookie,
+        Origin: tplBaseUrl,
+        "Content-Type": "text/html; charset=utf-8",
+      },
+      body: "<h1>Root Template E2E OK</h1>",
+    },
+  );
+  assert.equal(tplUploadRes.status, 200);
+
+  const tplCommitRes = await fetch(`${tplBaseUrl}/api/shares/tpl-live/commit`, {
+    method: "POST",
+    headers: {
+      Cookie: tplAdminCookie,
+      Origin: tplBaseUrl,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ rev: "r1", mode: "token", ttl: "1d" }),
+  });
+  assert.equal(tplCommitRes.status, 200);
+  const tplCommitted = await tplCommitRes.json();
+  assert.equal(tplCommitted.slug, "tpl-live");
+  assert.equal(tplCommitted.mode, "token");
+  assert.ok(typeof tplCommitted.token === "string" && tplCommitted.token.length >= 16);
+
+  // Confirm KV persistence via admin GET and unauthenticated block -> token unlock -> authenticated R2 read
+  const tplMetaRes = await fetch(`${tplBaseUrl}/api/shares/tpl-live`, {
+    headers: { Cookie: tplAdminCookie },
+  });
+  assert.equal(tplMetaRes.status, 200);
+
+  assert.equal((await fetch(`${tplBaseUrl}/tpl-live/`)).status, 401);
+  const tplUnlockRes = await fetch(
+    `${tplBaseUrl}/tpl-live/?token=${encodeURIComponent(tplCommitted.token)}`,
+    { redirect: "manual" },
+  );
+  assert.equal(tplUnlockRes.status, 302);
+  const tplShareCookie = (tplUnlockRes.headers.get("set-cookie") ?? "").split(";")[0];
+  assert.match(tplShareCookie, /^mshare_t_tpl_live=\d+\.[0-9a-f]{64}$/);
+
+  const tplReadRes = await fetch(`${tplBaseUrl}/tpl-live/`, {
+    headers: { Cookie: tplShareCookie },
+  });
+  assert.equal(tplReadRes.status, 200);
+  assert.equal(await tplReadRes.text(), "<h1>Root Template E2E OK</h1>");
+
   console.log("Miniflare + CLI E2E passed:", {
     apiCodes,
     missCodes,
@@ -517,6 +616,7 @@ async function run() {
     publicCacheControl: "ok",
     optInIndexable: "ok",
     dualOriginIsolation: "ok",
+    rootTemplateAutoProvision: "ok",
   });
 }
 
@@ -525,5 +625,6 @@ try {
 } finally {
   mainWorker.proc.kill("SIGTERM");
   isolatedWorker.proc.kill("SIGTERM");
+  rootTemplateWorker.proc.kill("SIGTERM");
   rmSync(tempDir, { recursive: true, force: true });
 }

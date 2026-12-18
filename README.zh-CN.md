@@ -23,7 +23,7 @@
   <a href="./README.md">English</a> &nbsp;·&nbsp;
   中文 &nbsp;·&nbsp;
   <a href="https://share.minorcell.dev/mshare/">在线体验页</a> &nbsp;·&nbsp;
-  <a href="#3-分钟自部署">AI 一键自部署</a> &nbsp;·&nbsp;
+  <a href="#3-分钟自部署">一键部署到 Cloudflare</a> &nbsp;·&nbsp;
   <a href="https://share.minorcell.dev/mshare/llms.txt">llms.txt</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
 </p>
@@ -82,11 +82,29 @@ mshare deploy ./q4-report.html --slug q4-report
 
 > Worker 代码、R2 静态资源、KV 元数据与加密密钥全部留在你自己的 Cloudflare 账号中，个人与小团队日常使用在免费额度内即可满足。
 
-前置要求：拥有 Cloudflare 账号（已在控制台开通 R2，免费额度可用，首次开启 R2 可能需要绑定支付方式）、Node.js 20+，以及已登录的 [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/)（执行过 `wrangler login`）。
+前置要求：拥有 Cloudflare 账号（已在控制台开通 R2，免费额度可用，首次开启 R2 可能需要绑定支付方式）。使用 CLI 或本地部署时需安装 Node.js 20+。
 
-### 方式一：让 AI Agent 帮你自部署（推荐）
+### 方式一：一键部署到 Cloudflare（最快，无需 `git clone`）
 
-把下面这段话直接复制给 **Claude Code、Cursor、Codex 或 Antigravity**，Agent 会自动探测你的环境、确认域名与 Bucket、创建 KV/R2、写入高熵密钥并完成部署与本地 CLI 登录验收：
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/minorcell/mshare)
+
+点击上方按钮，直接在浏览器将 `minorcell/mshare` 部署到你自己的 Cloudflare 账号。Cloudflare 会按 [`wrangler.jsonc`](./wrangler.jsonc) 自动创建并绑定 `SHARES_KV` 与 `ASSETS_R2`，并引导你填写 `ADMIN_TOKEN` 与 `ADMIN_SECRET`（建议用随机高熵字符串，如 `openssl rand -hex 24` 与 `openssl rand -hex 32`）。
+
+部署完成后拿到 `*.workers.dev` 地址即可使用：
+
+1. **在浏览器打开部署后的 Worker 地址**，使用 `ADMIN_TOKEN` 登录内置管理后台（Admin Portal）。
+2. **安装并登录本地 CLI**，开始发布本地文件或目录：
+
+```bash
+npm install -g @minorcell/mshare
+mshare login --url https://<your-worker>.workers.dev --token <ADMIN_TOKEN>
+```
+
+> 如需绑定自定义域名（如 `share.example.com`）或开启独立管理域 `ADMIN_HOST` 同源隔离，可直接在 Cloudflare 控制台添加 Custom Domain，或参考 [`wrangler.example.jsonc`](./wrangler.example.jsonc)。
+
+### 方式二：让 AI Agent 帮你自部署
+
+把下面这段话直接复制给 **Claude Code、Cursor、Codex 或 Antigravity**（需已执行 `wrangler login`），Agent 会自动探测你的环境、确认自定义域名与 Bucket、创建 KV/R2、写入高熵密钥并完成部署与本地 CLI 登录验收：
 
 ```text
 请先阅读 https://minorcell.dev/skills.md 安装 mshare skill，
@@ -99,31 +117,27 @@ mshare deploy ./q4-report.html --slug q4-report
 npx skills add minorcell/skills --skill mshare
 ```
 
-### 方式二：手动部署
+### 方式三：手动部署
 
 ```bash
 git clone https://github.com/minorcell/mshare.git && cd mshare
 pnpm install
 
-# 1. 创建 KV 与 R2 存储（记录输出的 KV namespace id）
-wrangler kv namespace create SHARES_KV
-wrangler r2 bucket create mshare-assets
-
-# 2. 复制配置模板并填入你的域名与 KV id
-#    （暂无闲置域名时，可将 "workers_dev" 改为 true 并删去 "routes"，先用 *.workers.dev 尝鲜）
-cp wrangler.example.jsonc wrangler.jsonc
-
-# 3. 写入管理员口令与对称加密密钥（仅保存在 Cloudflare Secrets）
+# 1. 快速部署到 *.workers.dev（Wrangler 4.45+ 自动创建 KV 与 R2）
 wrangler secret put ADMIN_TOKEN
 wrangler secret put ADMIN_SECRET
-
-# 4. 部署网关
 pnpm deploy:worker
+
+# 如需绑定自定义域名或双域名 ADMIN_HOST 隔离：
+# cp wrangler.example.jsonc wrangler.local.jsonc
+# wrangler kv namespace create SHARES_KV
+# wrangler r2 bucket create mshare-assets
+# wrangler deploy --config wrangler.local.jsonc
 ```
 
-### 方式三：GitHub Actions 自动部署
+### 方式四：GitHub Actions 自动部署
 
-[.github/workflows/release.yml](./.github/workflows/release.yml) 会在发布 GitHub Release 时自动跑完 `pnpm check` 并部署 Worker（也支持通过 `workflow_dispatch` 单独部署 Worker 而不发 npm 包）。按需配置：
+[.github/workflows/release.yml](./.github/workflows/release.yml) 会在发布 GitHub Release 时自动跑完 `pnpm check`、按仓库变量生成生产配置 `wrangler.deploy.jsonc` 并部署 Worker（也支持通过 `workflow_dispatch` 单独部署 Worker 而不发 npm 包）。按需配置：
 
 - **Secrets**：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`（可选 `NPM_TOKEN`、`CODECOV_TOKEN`）
 - **Variables**：`MSHARE_DOMAIN`（如 `share.example.com`）、`MSHARE_KV_ID`、`MSHARE_R2_BUCKET`（默认 `mshare-assets`），以及可选的 `MSHARE_ADMIN_HOST`（如 `admin.share.example.com`，开启独立管理域同源隔离）与 `MSHARE_TURNSTILE_SITE_KEY`（配合 Worker Secret `TURNSTILE_SECRET_KEY`）

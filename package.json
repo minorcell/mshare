@@ -61,5 +61,21 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_TOKEN": {
+        "description": "High-entropy admin token used to sign in to the Admin Portal and `mshare login` (e.g. generate with `openssl rand -hex 24`)."
+      },
+      "ADMIN_SECRET": {
+        "description": "High-entropy 32-byte key used to encrypt share passcodes and sign HttpOnly session cookies (e.g. generate with `openssl rand -hex 32`)."
+      },
+      "SHARES_KV": {
+        "description": "Cloudflare KV namespace storing share metadata, encrypted passcodes, and decoupled visit counters."
+      },
+      "ASSETS_R2": {
+        "description": "Cloudflare R2 bucket storing immutable static HTML, CSS, JS, and media assets for published shares."
+      }
+    }
   }
 }

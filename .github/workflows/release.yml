@@ -36,8 +36,7 @@ jobs:
 
       - run: pnpm check
 
-      - name: Generate wrangler.jsonc from repository variables
-        if: ${{ hashFiles('wrangler.jsonc') == '' }}
+      - name: Generate wrangler.deploy.jsonc from repository variables
         env:
           MSHARE_DOMAIN: ${{ vars.MSHARE_DOMAIN }}
           MSHARE_ADMIN_HOST: ${{ vars.MSHARE_ADMIN_HOST }}
@@ -75,7 +74,7 @@ jobs:
               ${VARS_ITEMS}
             }"
           fi
-          cat > wrangler.jsonc <<EOF
+          cat > wrangler.deploy.jsonc <<EOF
           {
             "name": "mshare",
             "main": "worker/src/index.ts",
@@ -141,7 +140,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4"
-          command: deploy
+          command: deploy --config wrangler.deploy.jsonc
 
       - name: Publish CLI to npm
         if: ${{ github.event_name == 'release' }}
