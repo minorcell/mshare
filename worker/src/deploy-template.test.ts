@@ -107,7 +107,19 @@ describe("one-click Deploy to Cloudflare template and CI contract", () => {
       expect.arrayContaining([
         expect.objectContaining({
           type: "Text",
-          globs: expect.arrayContaining(["**/*.html"]),
+          globs: expect.arrayContaining(["**/*.html", "**/*.css", "**/*.portal.js"]),
+        }),
+      ]),
+    );
+
+    const exampleConfig = parseJsonc(
+      readRepoFile("wrangler.example.jsonc"),
+    ) as WranglerTemplateConfig;
+    expect(exampleConfig.rules).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "Text",
+          globs: expect.arrayContaining(["**/*.html", "**/*.css", "**/*.portal.js"]),
         }),
       ]),
     );
@@ -190,6 +202,7 @@ describe("one-click Deploy to Cloudflare template and CI contract", () => {
     expect(workflow).not.toContain("hashFiles('wrangler.jsonc')");
     expect(workflow).not.toContain('hashFiles("wrangler.jsonc")');
     expect(workflow).toContain("cat > wrangler.deploy.jsonc");
+    expect(workflow).toContain('["**/*.html", "**/*.css", "**/*.portal.js"]');
     expect(workflow).toContain("command: deploy --config wrangler.deploy.jsonc");
   });
 

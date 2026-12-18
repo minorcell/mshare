@@ -31,7 +31,9 @@ function startWrangler({ name, port, inspectorPort, vars, configPath: existingCo
       name,
       main: resolve("worker/src/index.ts"),
       compatibility_date: "2026-12-12",
-      rules: [{ type: "Text", globs: ["**/*.html"], fallthrough: true }],
+      rules: [
+        { type: "Text", globs: ["**/*.html", "**/*.css", "**/*.portal.js"], fallthrough: true },
+      ],
       kv_namespaces: [{ binding: "SHARES_KV", id: `${name}-kv` }],
       r2_buckets: [{ binding: "ASSETS_R2", bucket_name: name }],
       ratelimits: [
@@ -302,17 +304,39 @@ async function run() {
   runCli(["delete", "cli-e2e"]);
   assert.equal((await fetch(`${baseUrl}/cli-e2e/`)).status, 404);
 
-  // 6. Real Admin Portal English HTML, HttpOnly Cookie auth, CSRF 403, and cleanup API
+  // 6. Real Admin Portal English HTML, split /_portal/* assets, HttpOnly Cookie auth, CSRF 403, and cleanup API
   const portalRes = await fetch(`${baseUrl}/`);
   assert.equal(portalRes.status, 200);
   const portalHtml = await portalRes.text();
   assert.ok(portalHtml.includes("<title>mshare — Admin Portal</title>"));
   assert.ok(portalHtml.includes("loginForm"));
+  assert.ok(portalHtml.includes('href="/_portal/styles.css"'));
+  assert.ok(portalHtml.includes('src="/_portal/api.js"'));
+  assert.ok(portalHtml.includes('src="/_portal/app.js"'));
   assert.ok(
     portalHtml.includes("https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"),
   );
   assert.ok(!portalHtml.includes('<div class="brand-mark">m</div>'));
   assert.ok(!portalHtml.includes("sessionStorage"));
+
+  const portalAssets = [
+    { path: "/_portal/styles.css", contentType: "text/css; charset=utf-8" },
+    { path: "/_portal/api.js", contentType: "application/javascript; charset=utf-8" },
+    { path: "/_portal/app.js", contentType: "application/javascript; charset=utf-8" },
+  ];
+  await Promise.all(
+    portalAssets.map(async ({ path, contentType }) => {
+      const portalAssetRes = await fetch(`${baseUrl}${path}`);
+      assert.equal(portalAssetRes.status, 200, `${path} should return 200 on mainWorker`);
+      assert.equal(portalAssetRes.headers.get("content-type"), contentType);
+      assert.equal(portalAssetRes.headers.get("x-frame-options"), "DENY");
+      assert.equal(portalAssetRes.headers.get("x-robots-tag"), "noindex, nofollow");
+      assert.equal(portalAssetRes.headers.get("x-content-type-options"), "nosniff");
+      assert.equal(portalAssetRes.headers.get("cache-control"), "private, no-store");
+      assert.ok((await portalAssetRes.text()).length > 0);
+    }),
+  );
+  assert.equal((await fetch(`${baseUrl}/_portal/missing.js`)).status, 404);
 
   const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
@@ -449,6 +473,41 @@ async function run() {
   });
   assert.equal(adminShare.status, 404);
 
+  // Split /_portal/* assets must be served on ADMIN_HOST and blocked (404) on share host
+  await Promise.all(
+    portalAssets.map(async ({ path, contentType }) => {
+      const adminAsset = await rawHttpRequest(isolatedWorker.port, path, {
+        Host: "admin.e2e.local",
+      });
+      assert.equal(adminAsset.status, 200, `${path} should return 200 on admin.e2e.local`);
+      assert.equal(adminAsset.headers["content-type"], contentType);
+      assert.equal(adminAsset.headers["x-frame-options"], "DENY");
+      assert.equal(adminAsset.headers["x-robots-tag"], "noindex, nofollow");
+      assert.ok(adminAsset.body.length > 0);
+
+      const shareAsset = await rawHttpRequest(isolatedWorker.port, path, {
+        Host: "share.e2e.local",
+      });
+      assert.equal(shareAsset.status, 404, `${path} must return 404 on share.e2e.local`);
+    }),
+  );
+  assert.equal(
+    (
+      await rawHttpRequest(isolatedWorker.port, "/_portal/missing.js", {
+        Host: "admin.e2e.local",
+      })
+    ).status,
+    404,
+  );
+  assert.equal(
+    (
+      await rawHttpRequest(isolatedWorker.port, "/_portal/missing.js", {
+        Host: "share.e2e.local",
+      })
+    ).status,
+    404,
+  );
+
   // Seed an indexable public share with llms.txt on isolatedWorker via ADMIN_HOST and verify /robots.txt + /llms.txt isolation
   const isoUploadLlms = await new Promise((resolveReq, rejectReq) => {
     const payload = "# Isolated SEO Docs\n";
@@ -544,6 +603,16 @@ async function run() {
   const tplPortalHtml = await tplPortalRes.text();
   assert.ok(tplPortalHtml.includes("<title>mshare — Admin Portal</title>"));
   assert.ok(tplPortalHtml.includes("loginForm"));
+
+  await Promise.all(
+    portalAssets.map(async ({ path, contentType }) => {
+      const res = await fetch(`${tplBaseUrl}${path}`);
+      assert.equal(res.status, 200, `${path} should return 200 on rootTemplateWorker`);
+      assert.equal(res.headers.get("content-type"), contentType);
+      assert.ok((await res.text()).length > 0);
+    }),
+  );
+  assert.equal((await fetch(`${tplBaseUrl}/_portal/missing.js`)).status, 404);
 
   const tplLoginRes = await fetch(`${tplBaseUrl}/api/auth/login`, {
     method: "POST",

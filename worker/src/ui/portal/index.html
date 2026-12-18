@@ -1,0 +1,1105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>mshare — Admin Portal</title>
+    <link
+      rel="icon"
+      href="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
+    />
+    <script>
+      (function () {
+        var saved = null;
+        try {
+          saved = localStorage.getItem("mshare_theme");
+        } catch {}
+        var prefersDark =
+          window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute(
+          "data-theme",
+          saved || (prefersDark ? "dark" : "light"),
+        );
+      })();
+    </script>
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/picocss/2.1.1/pico.min.css"
+      integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU"
+      crossorigin="anonymous"
+    />
+    <link rel="stylesheet" href="/_portal/styles.css" />
+    <script
+      src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js"
+      integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM"
+      crossorigin="anonymous"
+    ></script>
+    <script src="/_portal/api.js"></script>
+    <script src="/_portal/app.js"></script>
+    <script
+      defer
+      src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.14.9/cdn.min.js"
+      integrity="sha384-9Ax3MmS9AClxJyd5/zafcXXjxmwFhZCdsT6HJoJjarvCaAkJlk5QDzjLJm+Wdx5F"
+      crossorigin="anonymous"
+    ></script>
+  </head>
+  <body
+    x-data="msharePortal()"
+    @keydown.escape.window="handleEscape()"
+    @click="openCopyMenuSlug = ''"
+  >
+    <!-- Login View -->
+    <div id="loginView" class="auth-shell" x-show="view === 'login'" x-cloak>
+      <form class="auth-card" id="loginForm" @submit.prevent="submitLogin()">
+        <div class="auth-brand">
+          <div class="brand">
+            <img
+              class="brand-logo"
+              src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
+              alt="mshare"
+            />
+            <span>mshare</span>
+          </div>
+          <span class="brand-tag">Admin Portal</span>
+        </div>
+        <h1>Sign in to Admin</h1>
+        <p class="auth-desc">
+          Enter your <code>ADMIN_TOKEN</code> to publish and manage controlled static shares.
+        </p>
+        <div class="auth-error" x-show="loginError" x-text="loginError"></div>
+        <div class="field-group">
+          <label for="tok">Admin token</label>
+          <div class="input-with-btn">
+            <input
+              id="tok"
+              :type="loginReveal ? 'text' : 'password'"
+              x-model="loginToken"
+              placeholder="Enter your ADMIN_TOKEN"
+              autocomplete="current-password"
+              required
+              autofocus
+            />
+            <button
+              class="ms-btn ms-btn-icon"
+              type="button"
+              :aria-label="loginReveal ? 'Hide token' : 'Show token'"
+              @click="loginReveal = !loginReveal; $nextTick(() => window.lucide && window.lucide.createIcons())"
+            >
+              <i class="ms-icon" x-show="!loginReveal" data-lucide="eye"></i>
+              <i class="ms-icon" x-show="loginReveal" data-lucide="eye-off"></i>
+            </button>
+          </div>
+        </div>
+        <button class="ms-btn ms-btn-primary auth-submit" type="submit" :disabled="loginBusy">
+          <span x-text="loginBusy ? 'Signing in...' : 'Continue'"></span>
+        </button>
+        <div class="auth-footer">
+          <span>Signed HttpOnly session cookie</span>
+          <span>12h TTL</span>
+        </div>
+      </form>
+    </div>
+
+    <!-- Dashboard View -->
+    <div id="dashboardView" x-show="view === 'dashboard'" x-cloak>
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="topbar-left">
+            <div class="brand">
+              <img
+                class="brand-logo"
+                src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
+                alt="mshare"
+              />
+              <span>mshare</span>
+              <span class="brand-tag">Admin</span>
+            </div>
+          </div>
+
+          <div class="topbar-actions">
+            <button
+              class="ms-btn ms-btn-ghost"
+              type="button"
+              :disabled="cleaningUp"
+              @click="triggerCleanup()"
+              title="Sweep expired shares and orphan R2 files"
+            >
+              <i class="ms-icon" data-lucide="trash-2"></i>
+              <span x-text="cleaningUp ? 'Cleaning...' : 'Cleanup'"></span>
+            </button>
+            <button
+              class="ms-btn ms-btn-icon ms-btn-ghost"
+              type="button"
+              :disabled="refreshing"
+              @click="loadShares(true)"
+              aria-label="Refresh shares"
+              title="Refresh"
+            >
+              <i class="ms-icon" data-lucide="refresh-cw"></i>
+            </button>
+            <button
+              class="ms-btn ms-btn-icon ms-btn-ghost"
+              type="button"
+              @click="toggleTheme()"
+              :aria-label="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
+              :title="theme === 'dark' ? 'Light mode' : 'Dark mode'"
+            >
+              <i class="ms-icon" x-show="theme === 'dark'" data-lucide="sun"></i>
+              <i class="ms-icon" x-show="theme !== 'dark'" data-lucide="moon"></i>
+            </button>
+            <button class="ms-btn ms-btn-ghost" type="button" @click="signOut()" title="Sign out">
+              <span>Sign out</span>
+            </button>
+            <button class="ms-btn ms-btn-primary" type="button" @click="openUploadModal('')">
+              <i class="ms-icon" data-lucide="plus"></i>
+              <span>New Share</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="ms-container">
+        <div class="page-head">
+          <div>
+            <h1>Shared Deployments</h1>
+            <p>Publish static HTML or folders, control availability, and manage access policies.</p>
+          </div>
+          <div class="origin-chip">
+            <span class="dot-live"></span>
+            <span x-text="hostLabel"></span>
+          </div>
+        </div>
+
+        <section class="stats-grid">
+          <div class="stat">
+            <div class="stat-label">Active Shares</div>
+            <div class="stat-value" x-text="activeCount">0</div>
+            <div class="stat-sub" x-text="items.length + ' total stored'">0 total stored</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Total Visits</div>
+            <div class="stat-value" x-text="totalVisits.toLocaleString()">0</div>
+            <div class="stat-sub">Decoupled KV counters</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Protected</div>
+            <div class="stat-value" x-text="protectedCount">0</div>
+            <div class="stat-sub" x-text="publicCount + ' public'">0 public</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Expiring &lt; 48h</div>
+            <div class="stat-value" x-text="expiringSoonCount">0</div>
+            <div class="stat-sub">7d post-expiry grace</div>
+          </div>
+        </section>
+
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input
+              type="search"
+              x-model="search"
+              placeholder="Filter by slug..."
+              aria-label="Filter shares by slug"
+            />
+          </div>
+          <div class="segmented" role="tablist" aria-label="Filter by status">
+            <button
+              type="button"
+              :class="{ active: statusFilter === 'all' }"
+              @click="statusFilter = 'all'"
+            >
+              All
+            </button>
+            <button
+              type="button"
+              :class="{ active: statusFilter === 'active' }"
+              @click="statusFilter = 'active'"
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              :class="{ active: statusFilter === 'revoked' }"
+              @click="statusFilter = 'revoked'"
+            >
+              Revoked
+            </button>
+            <button
+              type="button"
+              :class="{ active: statusFilter === 'expired' }"
+              @click="statusFilter = 'expired'"
+            >
+              Expired
+            </button>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <template x-if="filteredItems.length === 0">
+            <div class="empty-state">
+              <h3 x-text="items.length ? 'No matching shares' : 'No shares yet'"></h3>
+              <p
+                x-text="items.length ? 'Try adjusting your search or status filter.' : 'Drop an HTML report or folder in New Share, or run `mshare deploy ./dist` from your terminal.'"
+              ></p>
+              <button
+                class="ms-btn ms-btn-primary"
+                type="button"
+                x-show="items.length === 0"
+                @click="openUploadModal('')"
+              >
+                <i class="ms-icon" data-lucide="upload"></i>
+                <span>Publish your first share</span>
+              </button>
+            </div>
+          </template>
+
+          <div class="table-scroll" x-show="filteredItems.length > 0">
+            <table class="ms-table">
+              <thead>
+                <tr>
+                  <th>Share</th>
+                  <th>Availability</th>
+                  <th>Expires</th>
+                  <th style="text-align: right">Visits</th>
+                  <th style="text-align: right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="item in filteredItems" :key="item.slug">
+                  <tr>
+                    <td>
+                      <div class="slug-cell">
+                        <div class="slug-row">
+                          <a
+                            class="slug-link"
+                            :href="item.shareUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <span x-text="'/' + item.slug + '/'"></span>
+                            <i class="ms-icon-sm" data-lucide="external-link"></i>
+                          </a>
+                          <span class="pill" x-text="modeLabel(item.mode)"></span>
+                          <span class="pill pill-accent" x-show="item.indexable">Indexed</span>
+                          <span class="pill" x-show="item.spa">SPA</span>
+                        </div>
+                        <span class="slug-rev" x-text="item.activeRev"></span>
+                      </div>
+                    </td>
+
+                    <td>
+                      <div class="availability-cell">
+                        <input
+                          class="ms-switch"
+                          type="checkbox"
+                          role="switch"
+                          :checked="item.enabled"
+                          :disabled="busySlug === item.slug"
+                          :aria-label="(item.enabled ? 'Revoke ' : 'Enable ') + item.slug"
+                          @change="toggleEnabled(item)"
+                        />
+                        <span class="status-badge" :class="'status-' + statusOf(item)">
+                          <span class="status-dot"></span>
+                          <span
+                            x-text="statusOf(item)[0].toUpperCase() + statusOf(item).slice(1)"
+                          ></span>
+                        </span>
+                      </div>
+                    </td>
+
+                    <td
+                      class="muted-cell"
+                      :title="formatExactDate(item.expiresAt)"
+                      x-text="formatExpiry(item.expiresAt, item.expired)"
+                    ></td>
+
+                    <td class="num-cell" x-text="(Number(item.visits) || 0).toLocaleString()"></td>
+
+                    <td>
+                      <div class="row-actions">
+                        <div class="copy-menu-wrap" @click.stop>
+                          <button
+                            class="ms-btn ms-btn-sm ms-btn-ghost"
+                            type="button"
+                            @click="handleQuickCopy(item)"
+                          >
+                            <i class="ms-icon-sm" data-lucide="copy"></i>
+                            <span x-text="item.mode === 'password' ? 'Copy ▾' : 'Copy'"></span>
+                          </button>
+                          <div
+                            class="copy-popover"
+                            x-show="openCopyMenuSlug === item.slug"
+                            x-transition.opacity.duration.100ms
+                            x-cloak
+                          >
+                            <button
+                              class="ms-btn ms-btn-sm ms-btn-ghost"
+                              type="button"
+                              @click="copyText(item.shareUrl, 'Copied URL for /' + item.slug + '/'); openCopyMenuSlug = ''"
+                            >
+                              <i class="ms-icon-sm" data-lucide="link"></i>
+                              <span>Copy URL</span>
+                            </button>
+                            <button
+                              class="ms-btn ms-btn-sm ms-btn-ghost"
+                              type="button"
+                              @click="copyText(item.token, 'Copied passcode for /' + item.slug + '/'); openCopyMenuSlug = ''"
+                            >
+                              <i class="ms-icon-sm" data-lucide="key-round"></i>
+                              <span>Copy Passcode</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <button class="ms-btn ms-btn-sm" type="button" @click="openDrawer(item)">
+                          <span>Manage</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Slide-over Manage Drawer -->
+    <div
+      class="backdrop"
+      x-show="drawerOpen || uploadOpen"
+      x-transition.opacity.duration.150ms
+      x-cloak
+      @click="drawerOpen ? closeDrawer() : closeUploadModal()"
+    ></div>
+
+    <aside
+      class="drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Manage share"
+      x-show="drawerOpen && selectedItem"
+      x-transition:enter="drawer-enter"
+      x-cloak
+    >
+      <template x-if="selectedItem">
+        <div style="display: flex; flex-direction: column; height: 100%">
+          <div class="drawer-head">
+            <div class="drawer-title">
+              <h2 x-text="'/' + selectedItem.slug + '/'"></h2>
+              <span
+                x-text="'Rev ' + selectedItem.activeRev + ' · Updated ' + formatExactDate(selectedItem.updatedAt)"
+              ></span>
+            </div>
+            <button
+              class="ms-btn ms-btn-icon ms-btn-ghost"
+              type="button"
+              aria-label="Close drawer"
+              @click="closeDrawer()"
+            >
+              <i class="ms-icon" data-lucide="x"></i>
+            </button>
+          </div>
+
+          <div class="drawer-body">
+            <!-- Access & Credentials -->
+            <section class="panel-section">
+              <h3>Access &amp; Credentials</h3>
+
+              <div class="field-group">
+                <label>Share URL</label>
+                <div class="input-with-btn">
+                  <input class="mono-input" type="text" readonly :value="selectedItem.shareUrl" />
+                  <button
+                    class="ms-btn ms-btn-sm"
+                    type="button"
+                    @click="copyText(selectedItem.shareUrl, 'Copied URL for /' + selectedItem.slug + '/')"
+                  >
+                    <i class="ms-icon-sm" data-lucide="copy"></i>
+                    <span>Copy</span>
+                  </button>
+                  <a
+                    class="ms-btn ms-btn-sm ms-btn-icon"
+                    :href="selectedItem.shareUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open share"
+                    aria-label="Open share in new tab"
+                  >
+                    <i class="ms-icon-sm" data-lucide="external-link"></i>
+                  </a>
+                </div>
+              </div>
+
+              <div class="field-group" x-show="selectedItem.mode !== 'public'">
+                <label
+                  x-text="selectedItem.mode === 'password' ? 'Gate Passcode' : 'Access Token'"
+                ></label>
+                <div class="input-with-btn">
+                  <input
+                    class="mono-input"
+                    :type="revealPasscode ? 'text' : 'password'"
+                    readonly
+                    :value="selectedItem.token"
+                  />
+                  <button
+                    class="ms-btn ms-btn-sm ms-btn-icon"
+                    type="button"
+                    :aria-label="revealPasscode ? 'Hide passcode' : 'Reveal passcode'"
+                    @click="revealPasscode = !revealPasscode; $nextTick(() => window.lucide && window.lucide.createIcons())"
+                  >
+                    <i class="ms-icon-sm" x-show="!revealPasscode" data-lucide="eye"></i>
+                    <i class="ms-icon-sm" x-show="revealPasscode" data-lucide="eye-off"></i>
+                  </button>
+                  <button
+                    class="ms-btn ms-btn-sm"
+                    type="button"
+                    @click="copyText(selectedItem.token, 'Copied passcode for /' + selectedItem.slug + '/')"
+                  >
+                    <i class="ms-icon-sm" data-lucide="key-round"></i>
+                    <span>Copy</span>
+                  </button>
+                </div>
+
+                <div class="field-ok" x-show="rotatedNotice">
+                  New credential generated. Copy the updated URL or passcode above; older links and
+                  visitor sessions have been invalidated.
+                </div>
+
+                <div x-show="!confirmRotate" style="margin-top: 4px">
+                  <button class="ms-btn ms-btn-sm" type="button" @click="confirmRotate = true">
+                    <i class="ms-icon-sm" data-lucide="rotate-cw"></i>
+                    <span>Rotate passcode</span>
+                  </button>
+                </div>
+
+                <div class="inline-confirm" x-show="confirmRotate">
+                  <span>Invalidate current token &amp; active sessions?</span>
+                  <div style="display: flex; gap: 6px">
+                    <button class="ms-btn ms-btn-sm" type="button" @click="confirmRotate = false">
+                      Cancel
+                    </button>
+                    <button
+                      class="ms-btn ms-btn-sm ms-btn-primary"
+                      type="button"
+                      :disabled="rotatingToken"
+                      @click="executeRotate()"
+                      x-text="rotatingToken ? 'Rotating...' : 'Confirm'"
+                    ></button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Availability (instant switch) -->
+            <section class="panel-section">
+              <h3>Availability</h3>
+              <div class="switch-row">
+                <div class="switch-row-text">
+                  <strong
+                    x-text="selectedItem.enabled ? 'Online' : 'Revoked (HTTP 410 Gone)'"
+                  ></strong>
+                  <span
+                    x-text="selectedItem.enabled ? (selectedItem.expired ? 'Enabled, but expired — pick a new expiration below.' : 'Visitors with valid access can view this share.') : 'Manually taken offline. Expiration time is preserved.'"
+                  ></span>
+                </div>
+                <input
+                  class="ms-switch"
+                  type="checkbox"
+                  role="switch"
+                  :checked="selectedItem.enabled"
+                  :disabled="busySlug === selectedItem.slug"
+                  aria-label="Toggle share availability"
+                  @change="toggleEnabled(selectedItem)"
+                />
+              </div>
+              <div>
+                <button
+                  class="ms-btn ms-btn-sm"
+                  type="button"
+                  @click="const s = selectedItem.slug; closeDrawer(); openUploadModal(s)"
+                >
+                  <i class="ms-icon-sm" data-lucide="upload"></i>
+                  <span>Upload new revision</span>
+                </button>
+              </div>
+            </section>
+
+            <!-- Policy Controls (explicit Save) -->
+            <section class="panel-section">
+              <h3>Access Policy</h3>
+
+              <div class="field-group">
+                <label>Access Mode</label>
+                <div class="mode-grid">
+                  <button
+                    class="mode-option"
+                    type="button"
+                    :class="{ active: draft.mode === 'token' }"
+                    @click="selectDraftMode('token')"
+                  >
+                    Token Link
+                  </button>
+                  <button
+                    class="mode-option"
+                    type="button"
+                    :class="{ active: draft.mode === 'password' }"
+                    @click="selectDraftMode('password')"
+                  >
+                    Password Gate
+                  </button>
+                  <button
+                    class="mode-option"
+                    type="button"
+                    :class="{ active: draft.mode === 'public' }"
+                    @click="selectDraftMode('public')"
+                  >
+                    Public
+                  </button>
+                </div>
+                <p class="field-hint" x-text="modeDescription(draft.mode)"></p>
+              </div>
+
+              <div class="field-group">
+                <label id="drawerTtlLabel">Expiration</label>
+                <div
+                  id="drawerTtl"
+                  class="mode-grid ttl-grid-5"
+                  role="radiogroup"
+                  aria-labelledby="drawerTtlLabel"
+                >
+                  <button
+                    class="mode-option"
+                    type="button"
+                    data-ttl="keep"
+                    :class="{ active: draft.ttl === 'keep' }"
+                    @click="draft.ttl = 'keep'"
+                  >
+                    Keep
+                  </button>
+                  <button
+                    class="mode-option"
+                    type="button"
+                    data-ttl="24h"
+                    :class="{ active: draft.ttl === '24h' }"
+                    @click="draft.ttl = '24h'"
+                  >
+                    24h
+                  </button>
+                  <button
+                    class="mode-option"
+                    type="button"
+                    data-ttl="7d"
+                    :class="{ active: draft.ttl === '7d' }"
+                    @click="draft.ttl = '7d'"
+                  >
+                    7d
+                  </button>
+                  <button
+                    class="mode-option"
+                    type="button"
+                    data-ttl="30d"
+                    :class="{ active: draft.ttl === '30d' }"
+                    @click="draft.ttl = '30d'"
+                  >
+                    30d
+                  </button>
+                  <button
+                    class="mode-option"
+                    type="button"
+                    data-ttl="never"
+                    :class="{ active: draft.ttl === 'never' }"
+                    @click="draft.ttl = 'never'"
+                  >
+                    Never
+                  </button>
+                </div>
+                <p class="field-hint" x-text="draftExpiryPreview"></p>
+              </div>
+
+              <div class="switch-row">
+                <div class="switch-row-text">
+                  <strong>SPA fallback routing</strong>
+                  <span>Serve index.html for unmatched client-side routes.</span>
+                </div>
+                <input
+                  class="ms-switch"
+                  type="checkbox"
+                  role="switch"
+                  x-model="draft.spa"
+                  aria-label="Toggle SPA fallback"
+                />
+              </div>
+
+              <div class="switch-row">
+                <div class="switch-row-text">
+                  <strong>Allow search engine indexing</strong>
+                  <span
+                    x-text="draft.mode === 'public' ? 'Omit X-Robots-Tag and list in dynamic /robots.txt & /llms.txt.' : 'Only available when Access Mode is Public.'"
+                  ></span>
+                </div>
+                <input
+                  class="ms-switch"
+                  type="checkbox"
+                  role="switch"
+                  x-model="draft.indexable"
+                  :disabled="draft.mode !== 'public'"
+                  aria-label="Toggle search engine indexing"
+                />
+              </div>
+            </section>
+
+            <!-- Danger Zone -->
+            <section class="panel-section danger-section">
+              <h3>Danger Zone</h3>
+              <div x-show="!confirmDelete" class="switch-row">
+                <div class="switch-row-text">
+                  <strong>Delete permanently</strong>
+                  <span>Removes KV metadata and all R2 static objects.</span>
+                </div>
+                <button
+                  class="ms-btn ms-btn-sm ms-btn-danger"
+                  type="button"
+                  @click="confirmDelete = true"
+                >
+                  Delete
+                </button>
+              </div>
+              <div class="inline-confirm" x-show="confirmDelete">
+                <span x-text="'Delete /' + selectedItem.slug + '/ and all R2 files?'"></span>
+                <div style="display: flex; gap: 6px">
+                  <button class="ms-btn ms-btn-sm" type="button" @click="confirmDelete = false">
+                    Cancel
+                  </button>
+                  <button
+                    class="ms-btn ms-btn-sm ms-btn-danger"
+                    type="button"
+                    :disabled="deletingShare"
+                    @click="executeDelete()"
+                    x-text="deletingShare ? 'Deleting...' : 'Delete permanently'"
+                  ></button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div class="drawer-foot" x-show="isPolicyDirty">
+            <span class="field-hint">Unsaved policy changes</span>
+            <div style="display: flex; gap: 8px">
+              <button class="ms-btn ms-btn-sm" type="button" @click="resetDraft()">Reset</button>
+              <button
+                class="ms-btn ms-btn-sm ms-btn-primary"
+                type="button"
+                :disabled="savingPolicy"
+                @click="savePolicy()"
+                x-text="savingPolicy ? 'Saving...' : 'Save Changes'"
+              ></button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </aside>
+
+    <!-- New Share Upload Modal -->
+    <div
+      class="modal-shell"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Publish new share"
+      x-show="uploadOpen"
+      x-transition.opacity.duration.150ms
+      x-cloak
+    >
+      <div class="modal-card" @click.stop>
+        <div class="drawer-head">
+          <div class="drawer-title">
+            <h2 style="font-family: var(--pico-font-family-sans-serif)">
+              <span x-text="uploadResult ? 'Share Published' : 'New Share'"></span>
+            </h2>
+            <span
+              x-text="uploadResult ? 'Ready to send immediately' : 'Drop a single HTML file or static site folder'"
+            ></span>
+          </div>
+          <button
+            class="ms-btn ms-btn-icon ms-btn-ghost"
+            type="button"
+            :disabled="uploading"
+            aria-label="Close modal"
+            @click="closeUploadModal()"
+          >
+            <i class="ms-icon" data-lucide="x"></i>
+          </button>
+        </div>
+
+        <!-- Upload Form State -->
+        <div class="drawer-body" x-show="!uploadResult">
+          <div
+            class="dropzone"
+            :class="{ active: dragActive }"
+            @dragover.prevent="dragActive = true"
+            @dragleave.prevent="dragActive = false"
+            @drop.prevent="handleDrop($event)"
+          >
+            <i
+              class="ms-icon"
+              style="width: 24px; height: 24px; color: var(--ms-accent)"
+              data-lucide="upload-cloud"
+            ></i>
+            <div class="dropzone-title">Drop an HTML file or static folder here</div>
+            <p class="dropzone-sub">
+              Single <code>.html</code> files map automatically to <code>index.html</code>. Files
+              upload atomically to a staged revision.
+            </p>
+            <div class="dropzone-actions">
+              <button
+                class="ms-btn ms-btn-sm"
+                type="button"
+                :disabled="uploading"
+                @click="$refs.filePicker.click()"
+              >
+                <i class="ms-icon-sm" data-lucide="file-code"></i>
+                <span>Choose HTML / files</span>
+              </button>
+              <button
+                class="ms-btn ms-btn-sm"
+                type="button"
+                :disabled="uploading"
+                @click="$refs.folderPicker.click()"
+              >
+                <i class="ms-icon-sm" data-lucide="folder-open"></i>
+                <span>Choose folder</span>
+              </button>
+            </div>
+            <input
+              type="file"
+              multiple
+              x-ref="filePicker"
+              style="display: none"
+              @change="handleFileInput($event)"
+            />
+            <input
+              type="file"
+              webkitdirectory
+              directory
+              multiple
+              x-ref="folderPicker"
+              style="display: none"
+              @change="handleFileInput($event)"
+            />
+          </div>
+
+          <div class="file-summary" x-show="uploadFiles.length > 0">
+            <div class="file-summary-head">
+              <span
+                x-text="uploadFiles.length + ' file' + (uploadFiles.length === 1 ? '' : 's') + ' · ' + formatBytes(uploadTotalBytes)"
+              ></span>
+              <button
+                class="ms-btn ms-btn-sm ms-btn-ghost"
+                type="button"
+                :disabled="uploading"
+                @click="uploadFiles = []; uploadMappedHtml = ''"
+              >
+                Clear
+              </button>
+            </div>
+            <p class="field-hint" x-show="uploadMappedHtml">
+              Mapped <code x-text="uploadMappedHtml"></code> → <code>index.html</code>
+            </p>
+            <ul class="file-list">
+              <template x-for="f in uploadFiles.slice(0, 5)" :key="f.relPath">
+                <li x-text="f.relPath + ' (' + formatBytes(f.file.size) + ')'"></li>
+              </template>
+              <li
+                x-show="uploadFiles.length > 5"
+                x-text="'... and ' + (uploadFiles.length - 5) + ' more files'"
+              ></li>
+            </ul>
+            <div class="field-warn" x-show="uploadFiles.length > 1 && !uploadHasIndexHtml">
+              No root <code>index.html</code> detected. Visitors opening <code>/&lt;slug&gt;/</code>
+              will receive 404 unless an entry HTML is present.
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="uploadSlug">Slug</label>
+            <input
+              id="uploadSlug"
+              class="mono-input"
+              type="text"
+              x-model="uploadSlug"
+              :disabled="uploading"
+              placeholder="q4-report"
+            />
+            <p class="field-hint" x-show="!uploadSlug">Lowercase letters, numbers, and hyphens.</p>
+            <p
+              class="field-hint"
+              style="color: var(--ms-red)"
+              x-show="uploadSlug && !uploadSlugValid"
+            >
+              Invalid or reserved slug name.
+            </p>
+            <p
+              class="field-hint"
+              style="color: var(--ms-amber)"
+              x-show="uploadSlugValid && uploadSlugExists"
+            >
+              Existing share — publishing deploys a new revision atomically.
+            </p>
+          </div>
+
+          <div class="field-group">
+            <label id="uploadTtlLabel">Expiration</label>
+            <div
+              id="uploadTtl"
+              class="mode-grid ttl-grid-4"
+              role="radiogroup"
+              aria-labelledby="uploadTtlLabel"
+            >
+              <button
+                class="mode-option"
+                type="button"
+                data-ttl="24h"
+                :disabled="uploading"
+                :class="{ active: uploadTtl === '24h' }"
+                @click="uploadTtl = '24h'"
+              >
+                24 hours
+              </button>
+              <button
+                class="mode-option"
+                type="button"
+                data-ttl="7d"
+                :disabled="uploading"
+                :class="{ active: uploadTtl === '7d' }"
+                @click="uploadTtl = '7d'"
+              >
+                7 days
+              </button>
+              <button
+                class="mode-option"
+                type="button"
+                data-ttl="30d"
+                :disabled="uploading"
+                :class="{ active: uploadTtl === '30d' }"
+                @click="uploadTtl = '30d'"
+              >
+                30 days
+              </button>
+              <button
+                class="mode-option"
+                type="button"
+                data-ttl="never"
+                :disabled="uploading"
+                :class="{ active: uploadTtl === 'never' }"
+                @click="uploadTtl = 'never'"
+              >
+                Never
+              </button>
+            </div>
+            <p class="field-hint" x-text="uploadExpiryPreview"></p>
+          </div>
+
+          <div class="field-group">
+            <label>Access Mode</label>
+            <div class="mode-grid">
+              <button
+                class="mode-option"
+                type="button"
+                :disabled="uploading"
+                :class="{ active: uploadMode === 'token' }"
+                @click="selectUploadMode('token')"
+              >
+                Token Link
+              </button>
+              <button
+                class="mode-option"
+                type="button"
+                :disabled="uploading"
+                :class="{ active: uploadMode === 'password' }"
+                @click="selectUploadMode('password')"
+              >
+                Password Gate
+              </button>
+              <button
+                class="mode-option"
+                type="button"
+                :disabled="uploading"
+                :class="{ active: uploadMode === 'public' }"
+                @click="selectUploadMode('public')"
+              >
+                Public
+              </button>
+            </div>
+            <p class="field-hint" x-text="modeDescription(uploadMode)"></p>
+          </div>
+
+          <div class="switch-row">
+            <div class="switch-row-text">
+              <strong>SPA fallback routing</strong>
+              <span>Serve index.html for client-side routes.</span>
+            </div>
+            <input
+              class="ms-switch"
+              type="checkbox"
+              role="switch"
+              x-model="uploadSpa"
+              :disabled="uploading"
+            />
+          </div>
+
+          <div class="switch-row" x-show="uploadMode === 'public'">
+            <div class="switch-row-text">
+              <strong>Allow search engine indexing</strong>
+              <span>Opt-in indexing for public shares (default noindex).</span>
+            </div>
+            <input
+              class="ms-switch"
+              type="checkbox"
+              role="switch"
+              x-model="uploadIndexable"
+              :disabled="uploading"
+            />
+          </div>
+
+          <div class="progress-box" x-show="uploading">
+            <div style="display: flex; justify-content: space-between; font-size: 12px">
+              <span
+                x-text="uploadPhase === 'committing' ? 'Committing revision...' : 'Uploading ' + uploadCompleted + ' / ' + uploadTotal + ' files...'"
+              ></span>
+              <span x-text="uploadPercent + '%'"></span>
+            </div>
+            <progress :value="uploadCompleted" :max="Math.max(1, uploadTotal)"></progress>
+            <span class="field-hint" x-show="uploadCurrentFile" x-text="uploadCurrentFile"></span>
+          </div>
+
+          <div class="auth-error" x-show="uploadError" x-text="uploadError"></div>
+        </div>
+
+        <!-- Upload Success Handoff -->
+        <div class="drawer-body" x-show="uploadResult">
+          <template x-if="uploadResult">
+            <div style="display: flex; flex-direction: column; gap: 14px">
+              <div class="field-ok">
+                Published <strong x-text="'/' + uploadResult.slug + '/'"></strong> (<span
+                  x-text="modeLabel(uploadResult.mode)"
+                ></span>
+                · <span x-text="formatExpiry(uploadResult.expiresAt, false)"></span>).
+              </div>
+
+              <div class="field-group">
+                <label>Share URL</label>
+                <div class="input-with-btn">
+                  <input class="mono-input" type="text" readonly :value="uploadResult.shareUrl" />
+                  <button
+                    class="ms-btn ms-btn-sm ms-btn-primary"
+                    type="button"
+                    @click="copyText(uploadResult.shareUrl, 'Copied share URL')"
+                  >
+                    Copy URL
+                  </button>
+                </div>
+              </div>
+
+              <div class="field-group" x-show="uploadResult.mode === 'password'">
+                <label>Passcode (send via separate channel)</label>
+                <div class="input-with-btn">
+                  <input class="mono-input" type="text" readonly :value="uploadResult.token" />
+                  <button
+                    class="ms-btn ms-btn-sm"
+                    type="button"
+                    @click="copyText(uploadResult.token, 'Copied passcode')"
+                  >
+                    Copy Passcode
+                  </button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <div class="drawer-foot">
+          <template x-if="!uploadResult">
+            <div
+              style="
+                display: flex;
+                width: 100%;
+                justify-content: space-between;
+                align-items: center;
+              "
+            >
+              <button
+                class="ms-btn ms-btn-sm"
+                type="button"
+                x-show="!uploading"
+                @click="closeUploadModal()"
+              >
+                Cancel
+              </button>
+              <button
+                class="ms-btn ms-btn-sm ms-btn-danger"
+                type="button"
+                x-show="uploading"
+                @click="cancelUpload()"
+              >
+                Cancel Upload
+              </button>
+              <button
+                class="ms-btn ms-btn-sm ms-btn-primary"
+                type="button"
+                :disabled="!canPublishUpload"
+                @click="startUpload()"
+                x-text="uploading ? 'Publishing...' : (uploadError ? 'Retry Upload' : 'Publish Share')"
+              ></button>
+            </div>
+          </template>
+
+          <template x-if="uploadResult">
+            <div
+              style="
+                display: flex;
+                width: 100%;
+                justify-content: space-between;
+                align-items: center;
+              "
+            >
+              <button class="ms-btn ms-btn-sm" type="button" @click="openUploadModal('')">
+                Publish Another
+              </button>
+              <div style="display: flex; gap: 8px">
+                <a
+                  class="ms-btn ms-btn-sm"
+                  :href="uploadResult.shareUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open Preview
+                </a>
+                <button
+                  class="ms-btn ms-btn-sm ms-btn-primary"
+                  type="button"
+                  @click="closeUploadModal()"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div
+      class="ms-toast"
+      role="status"
+      aria-live="polite"
+      :class="{ danger: toastTone === 'danger' }"
+      x-show="toastVisible"
+      x-transition.opacity.duration.150ms
+      x-text="toastMessage"
+      x-cloak
+    ></div>
+  </body>
+</html>

@@ -1,23 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { renderGatewayPage, renderPortalPage } from "./portal.ts";
+import { renderGatewayPage, renderPortalPage, servePortalAsset } from "./portal.ts";
 
 const CJK_REGEX = /[\u4e00-\u9fff]/;
 const LOGO_URL = "https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png";
 
+function assertPortalSecurityHeaders(res: Response): void {
+  expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+  expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+  expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(res.headers.get("Strict-Transport-Security")).toBe("max-age=31536000; includeSubDomains");
+  expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+}
+
 describe("portal", () => {
-  it("returns 200 English HTML Admin Portal with full security headers and official logo", async () => {
+  it("returns 200 English HTML Admin Portal with full security headers, official logo, pinned SRI CDN assets, and split /_portal/* references", async () => {
     const res = renderPortalPage();
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
-    expect(res.headers.get("X-Frame-Options")).toBe("DENY");
-    expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-    expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
-    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(res.headers.get("Strict-Transport-Security")).toBe(
-      "max-age=31536000; includeSubDomains",
-    );
-    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    assertPortalSecurityHeaders(res);
 
     const html = await res.text();
     expect(html).toContain('<html lang="en">');
@@ -32,6 +34,64 @@ describe("portal", () => {
     expect(html).not.toContain("brand-mark");
     expect(CJK_REGEX.test(html)).toBe(false);
     expect(/\{\{[^}]+\}\}/.test(html)).toBe(false);
+
+    // Local split portal assets
+    expect(html).toContain('href="/_portal/styles.css"');
+    expect(html).toContain('src="/_portal/api.js"');
+    expect(html).toContain('src="/_portal/app.js"');
+
+    // Pinned CDN dependencies (Pico CSS, Lucide, Alpine.js) with SRI integrity and crossorigin="anonymous"
+    const cdnTags = [
+      ...html.matchAll(
+        /<(?:link|script)\b[^>]*https:\/\/(?:cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net)\/[^>]*>/g,
+      ),
+    ].map((m) => m[0]);
+    expect(cdnTags).toHaveLength(3);
+    expect(cdnTags.some((tag) => tag.includes("picocss/2.1.1/pico.min.css"))).toBe(true);
+    expect(cdnTags.some((tag) => tag.includes("lucide@0.469.0/dist/umd/lucide.min.js"))).toBe(true);
+    expect(cdnTags.some((tag) => tag.includes("alpinejs/3.14.9/cdn.min.js"))).toBe(true);
+    for (const tag of cdnTags) {
+      expect(tag).toMatch(/integrity="sha384-[A-Za-z0-9+/=]+"/);
+      expect(tag).toContain('crossorigin="anonymous"');
+    }
+  });
+
+  it("serves split portal CSS and JS assets with exact Content-Type, full security headers, and zero CJK characters", async () => {
+    const cases = [
+      {
+        path: "/_portal/styles.css",
+        contentType: "text/css; charset=utf-8",
+        marker: 'html[data-theme="dark"]',
+      },
+      {
+        path: "/_portal/api.js",
+        contentType: "application/javascript; charset=utf-8",
+        marker: "MsharePortalApi",
+      },
+      {
+        path: "/_portal/app.js",
+        contentType: "application/javascript; charset=utf-8",
+        marker: "msharePortal",
+      },
+    ];
+
+    for (const entry of cases) {
+      const res = servePortalAsset(entry.path);
+      expect(res, `expected response for ${entry.path}`).not.toBeNull();
+      expect(res!.status).toBe(200);
+      expect(res!.headers.get("Content-Type")).toBe(entry.contentType);
+      assertPortalSecurityHeaders(res!);
+
+      // eslint-disable-next-line no-await-in-loop -- Sequential assertion over 3 static assets
+      const body = await res!.text();
+      expect(body.length).toBeGreaterThan(0);
+      expect(body).toContain(entry.marker);
+      expect(CJK_REGEX.test(body)).toBe(false);
+    }
+
+    expect(servePortalAsset("/_portal/unknown.js")).toBeNull();
+    expect(servePortalAsset("/_portal/")).toBeNull();
+    expect(servePortalAsset("/styles.css")).toBeNull();
   });
 
   it("renders minimal Nginx-style gateway landing page with full security headers and no admin portal leaks", async () => {
@@ -39,14 +99,7 @@ describe("portal", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
-    expect(res.headers.get("X-Frame-Options")).toBe("DENY");
-    expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-    expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
-    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(res.headers.get("Strict-Transport-Security")).toBe(
-      "max-age=31536000; includeSubDomains",
-    );
-    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    assertPortalSecurityHeaders(res);
     expect(res.headers.get("Set-Cookie")).toBeNull();
 
     const html = await res.text();
@@ -60,6 +113,7 @@ describe("portal", () => {
     expect(html).toContain(LOGO_URL);
     expect(html).not.toContain("loginForm");
     expect(html).not.toContain("/api/auth/login");
+    expect(html).not.toContain("/_portal/");
     expect(html).not.toContain("ADMIN_TOKEN");
     expect(html).not.toContain("Admin Portal");
     expect(html).not.toContain("<script");
@@ -67,39 +121,96 @@ describe("portal", () => {
     expect(/\{\{[^}]+\}\}/.test(html)).toBe(false);
   });
 
-  it("uses HttpOnly cookie session endpoints and never stores auth tokens in Web Storage or Authorization headers", async () => {
-    const html = await renderPortalPage().text();
+  it("enforces HttpOnly cookie auth, zero Web Storage tokens, zero raw innerHTML, and atomic upload flow across split portal sources", async () => {
+    const [html, apiJs, appJs] = await Promise.all([
+      renderPortalPage().text(),
+      servePortalAsset("/_portal/api.js")!.text(),
+      servePortalAsset("/_portal/app.js")!.text(),
+    ]);
 
-    // Must not reference sessionStorage, legacy token keys, or Bearer auth headers
-    expect(html).not.toContain("sessionStorage");
-    expect(html).not.toContain("mshare_admin_token");
-    expect(html).not.toContain("Bearer ");
-    expect(html).not.toContain("Authorization");
+    for (const [name, source] of [
+      ["index.html", html],
+      ["api.portal.js", apiJs],
+      ["app.portal.js", appJs],
+    ] as const) {
+      expect(source, `${name} must not use sessionStorage`).not.toContain("sessionStorage");
+      expect(source, `${name} must not reference legacy mshare_admin_token`).not.toContain(
+        "mshare_admin_token",
+      );
+      expect(source, `${name} must not use Bearer auth`).not.toContain("Bearer ");
+      expect(source, `${name} must not set Authorization headers`).not.toContain("Authorization");
+      expect(source, `${name} must not assign raw innerHTML`).not.toContain("innerHTML");
+    }
 
-    // localStorage is permitted ONLY for UI theme preference (mshare_theme), never for tokens
-    const localStorageMatches = html.match(/localStorage\.[a-zA-Z]+\([^)]*\)/g) ?? [];
+    // localStorage is permitted ONLY for UI theme preference (mshare_theme) across all portal files
+    const combined = `${html}\n${apiJs}\n${appJs}`;
+    expect(combined).not.toContain("localStorage[");
+    const localStorageMatches = combined.match(/localStorage\.[a-zA-Z]+\([^)]*\)/g) ?? [];
     expect(localStorageMatches.length).toBeGreaterThan(0);
     for (const call of localStorageMatches) {
       expect(call).toMatch(/^localStorage\.(getItem|setItem)\("mshare_theme"/);
     }
 
-    // Must use same-origin credentialed session and cleanup API endpoints
-    expect(html).toContain("/api/auth/login");
-    expect(html).toContain("/api/auth/logout");
-    expect(html).toContain('fetch("/api" + path');
-    expect(html).toContain('api("/cleanup"');
-    expect(html).toContain('credentials: "same-origin"');
+    // Same-origin credentialed session, cleanup, and atomic revision upload + commit flow
+    expect(apiJs).toContain("/api/auth/login");
+    expect(apiJs).toContain("/api/auth/logout");
+    expect(apiJs).toContain('fetch("/api" + path');
+    expect(apiJs).toContain('api("/cleanup"');
+    expect(apiJs).toContain('credentials: "same-origin"');
+    expect(apiJs).toContain('method: "PUT"');
+    expect(apiJs).toContain('"/revisions/"');
+    expect(apiJs).toContain('"/files/"');
+    expect(apiJs).toContain('"/commit"');
+    expect(apiJs).toContain('method: "POST"');
   });
 
-  it("includes Light/Dark theme toggle and HTML escaping helper for dynamic table rendering", async () => {
-    const html = await renderPortalPage().text();
+  it("includes accessible switches, Manage drawer, expiration presets, rotation confirmation, passcode reveal/copy, drag-and-drop modal, and removes legacy +7d button", async () => {
+    const [html, css, apiJs, appJs] = await Promise.all([
+      renderPortalPage().text(),
+      servePortalAsset("/_portal/styles.css")!.text(),
+      servePortalAsset("/_portal/api.js")!.text(),
+      servePortalAsset("/_portal/app.js")!.text(),
+    ]);
 
+    // Theme support
     expect(html).toContain("data-theme");
-    expect(html).toContain('html[data-theme="dark"]');
-    expect(html).toContain("toggleTheme");
-    expect(html).toContain("function escapeHtml(str)");
-    expect(html).toContain("escapeHtml(it.slug)");
-    expect(html).toContain("escapeHtml(it.activeRev)");
-    expect(html).toContain("escapeHtml(it.mode)");
+    expect(css).toContain('html[data-theme="dark"]');
+    expect(html).toContain("toggleTheme()");
+    expect(appJs).toContain("toggleTheme:");
+
+    // Accessible role="switch" toggles
+    const switchMatches = html.match(/role="switch"/g) ?? [];
+    expect(switchMatches.length).toBeGreaterThanOrEqual(4);
+
+    // Manage drawer with expiration preset selector (keep, 24h, 7d, 30d, never)
+    expect(html).toContain('aria-label="Manage share"');
+    expect(html).toContain("openDrawer(item)");
+    expect(html).toContain("savePolicy()");
+    expect(html).toContain('id="drawerTtl"');
+    expect(html).toContain('data-ttl="keep"');
+    expect(html).toContain('data-ttl="24h"');
+    expect(html).toContain('data-ttl="7d"');
+    expect(html).toContain('data-ttl="30d"');
+    expect(html).toContain('data-ttl="never"');
+
+    // Rotation confirmation and passcode reveal/copy
+    expect(html).toContain("confirmRotate");
+    expect(html).toContain("executeRotate()");
+    expect(appJs).toContain("rotateToken: true");
+    expect(html).toContain("revealPasscode");
+    expect(html).toContain("copyText(");
+
+    // Drag-and-drop New Share modal with folder selection
+    expect(html).toContain('aria-label="Publish new share"');
+    expect(html).toContain("handleDrop($event)");
+    expect(html).toContain("webkitdirectory");
+    expect(html).toContain("openUploadModal(");
+    expect(html).toContain("startUpload()");
+    expect(appJs).toContain("handleDrop:");
+
+    // Legacy misleading +7d quick-action button is completely removed
+    expect(html).not.toContain("+7d");
+    expect(apiJs).not.toContain("+7d");
+    expect(appJs).not.toContain("+7d");
   });
 });

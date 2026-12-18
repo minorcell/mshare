@@ -148,6 +148,30 @@ describe("worker index", () => {
     expect(await res.json()).toEqual({ items: [] });
   });
 
+  it("serves /_portal/* static assets in single-domain mode and returns 404 for unknown portal paths", async () => {
+    const env = createTestEnv();
+
+    const assetChecks = [
+      { path: "/_portal/styles.css", contentType: "text/css; charset=utf-8" },
+      { path: "/_portal/api.js", contentType: "application/javascript; charset=utf-8" },
+      { path: "/_portal/app.js", contentType: "application/javascript; charset=utf-8" },
+    ];
+
+    for (const check of assetChecks) {
+      // eslint-disable-next-line no-await-in-loop -- Sequential check of 3 static portal assets
+      const res = await handleFetch(new Request(`${ORIGIN}${check.path}`), env, NOW_MS);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toBe(check.contentType);
+      expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+      expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    }
+
+    const missing = await handleFetch(new Request(`${ORIGIN}/_portal/nonexistent`), env, NOW_MS);
+    assertNotFoundWithSecurityHeaders(missing, await missing.text());
+  });
+
   it("normalizes bare /<slug> with 308 (no query) or 302 (with query) plus security headers, and returns 404 for missing slugs", async () => {
     const env = createTestEnv();
 
@@ -765,6 +789,57 @@ describe("worker index", () => {
           expect(await shareRes.text()).toBe("<h1>public-demo</h1>");
         }),
       );
+    });
+
+    it("serves /_portal/* assets only on ADMIN_HOST and returns 404 on share origin and lookalike hosts", async () => {
+      const env = createTestEnv();
+      env.ADMIN_HOST = "admin.share.example.com";
+      env.SHARE_ORIGIN = ORIGIN;
+
+      const assetPaths = [
+        { path: "/_portal/styles.css", contentType: "text/css; charset=utf-8" },
+        { path: "/_portal/api.js", contentType: "application/javascript; charset=utf-8" },
+        { path: "/_portal/app.js", contentType: "application/javascript; charset=utf-8" },
+      ];
+
+      await Promise.all(
+        assetPaths.map(async ({ path, contentType }) => {
+          // ADMIN_HOST serves portal static assets
+          const adminRes = await handleFetch(new Request(`${ADMIN_ORIGIN}${path}`), env, NOW_MS);
+          expect(adminRes.status).toBe(200);
+          expect(adminRes.headers.get("Content-Type")).toBe(contentType);
+          expect(adminRes.headers.get("X-Frame-Options")).toBe("DENY");
+          expect(adminRes.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+          expect(adminRes.headers.get("Cache-Control")).toBe("private, no-store");
+
+          // Share origin never leaks portal JS/CSS
+          const shareRes = await handleFetch(new Request(`${ORIGIN}${path}`), env, NOW_MS);
+          assertNotFoundWithSecurityHeaders(shareRes, await shareRes.text());
+
+          // Lookalike origin never leaks portal JS/CSS
+          const lookalikeRes = await handleFetch(
+            new Request(`https://evil-admin.share.example.com${path}`),
+            env,
+            NOW_MS,
+          );
+          assertNotFoundWithSecurityHeaders(lookalikeRes, await lookalikeRes.text());
+        }),
+      );
+
+      // Unknown portal asset returns 404 on both ADMIN_HOST and share origin
+      const adminMissing = await handleFetch(
+        new Request(`${ADMIN_ORIGIN}/_portal/nonexistent`),
+        env,
+        NOW_MS,
+      );
+      assertNotFoundWithSecurityHeaders(adminMissing, await adminMissing.text());
+
+      const shareMissing = await handleFetch(
+        new Request(`${ORIGIN}/_portal/nonexistent`),
+        env,
+        NOW_MS,
+      );
+      assertNotFoundWithSecurityHeaders(shareMissing, await shareMissing.text());
     });
   });
 

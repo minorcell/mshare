@@ -83,7 +83,7 @@ jobs:
             "rules": [
               {
                 "type": "Text",
-                "globs": ["**/*.html"],
+                "globs": ["**/*.html", "**/*.css", "**/*.portal.js"],
                 "fallthrough": true
               }
             ],
