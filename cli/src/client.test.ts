@@ -9,6 +9,7 @@ const CFG = {
 
 const SAMPLE_VIEW: ShareAdminView = {
   slug: "demo",
+  description: "",
   activeRev: "r_1",
   mode: "token",
   token: "tok123",
@@ -105,5 +106,26 @@ describe("MshareClient", () => {
     );
 
     await expect(client.get("missing")).rejects.toThrow("Request failed (404): not found");
+  });
+
+  it("forwards description in commit and update JSON payloads", async () => {
+    const viewWithDesc: ShareAdminView = { ...SAMPLE_VIEW, description: "Internal note" };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(viewWithDesc), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(SAMPLE_VIEW), { status: 200 }));
+
+    const client = new MshareClient(CFG, fetchMock);
+    expect(
+      await client.commit("demo", { rev: "r_1", mode: "token", description: "Internal note" }),
+    ).toEqual(viewWithDesc);
+    expect(await client.update("demo", { description: "" })).toEqual(SAMPLE_VIEW);
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toMatchObject({
+      rev: "r_1",
+      mode: "token",
+      description: "Internal note",
+    });
+    expect(JSON.parse(fetchMock.mock.calls[1][1]?.body as string)).toEqual({ description: "" });
   });
 });

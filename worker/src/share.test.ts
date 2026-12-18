@@ -3,6 +3,8 @@ import type { KVStore } from "./env.ts";
 import {
   isExpired,
   isIndexableShare,
+  MAX_DESCRIPTION_LENGTH,
+  normalizeDescription,
   parseTtlToExpiresAt,
   ShareStore,
   validateSlug,
@@ -72,6 +74,35 @@ describe("share", () => {
 
     it("rejects reserved root path llms.txt", () => {
       expect(validateSlug("llms.txt")).toBe(false);
+    });
+  });
+
+  describe("normalizeDescription", () => {
+    it("trims whitespace, collapses CR/LF/TAB sequences, and allows empty strings", () => {
+      expect(normalizeDescription("")).toBe("");
+      expect(normalizeDescription("   \t\r\n  ")).toBe("");
+      expect(normalizeDescription("  Q4 growth\r\n\treport\n\nfor leadership  ")).toBe(
+        "Q4 growth report for leadership",
+      );
+      expect(normalizeDescription("\tAlpha\rBeta\nGamma\t")).toBe("Alpha Beta Gamma");
+    });
+
+    it("accepts descriptions up to the exact 200-character boundary and rejects longer ones", () => {
+      expect(MAX_DESCRIPTION_LENGTH).toBe(200);
+      const exact = "a".repeat(200);
+      expect(normalizeDescription(exact)).toBe(exact);
+      expect(normalizeDescription(`  ${exact}\r\n`)).toBe(exact);
+
+      const tooLong = "a".repeat(201);
+      expect(() => normalizeDescription(tooLong)).toThrow(
+        "Description must be at most 200 characters.",
+      );
+    });
+
+    it("rejects non-string values", () => {
+      for (const bad of [null, undefined, 123, true, {}, ["note"]]) {
+        expect(() => normalizeDescription(bad)).toThrow("Description must be a string.");
+      }
     });
   });
 

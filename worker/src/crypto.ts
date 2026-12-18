@@ -5,11 +5,34 @@
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
-/** 生成指定字节长度的十六进制随机字符串（默认 12 字节 = 24 位 hex） */
+/** Generate a hex random string of the specified byte length (default 12 bytes = 24 hex chars) */
 export function randomHex(bytes = 12): string {
   const buf = new Uint8Array(bytes);
   crypto.getRandomValues(buf);
   return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Unambiguous Base58 alphabet (excludes 0, O, I, l, 1; ~5.858 bits/char) */
+export const TOKEN_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const TOKEN_REJECT_THRESHOLD = Math.floor(256 / TOKEN_ALPHABET.length) * TOKEN_ALPHABET.length;
+
+/**
+ * Generate a URL-safe, visually unambiguous random share token using CSPRNG rejection sampling
+ * to avoid modulo bias (default 12 chars ≈ 70.3 bits of entropy).
+ */
+export function randomToken(length = 12): string {
+  const chars: string[] = [];
+  const buf = new Uint8Array(Math.max(16, length * 2));
+  while (chars.length < length) {
+    crypto.getRandomValues(buf);
+    for (const byte of buf) {
+      if (byte < TOKEN_REJECT_THRESHOLD) {
+        chars.push(TOKEN_ALPHABET[byte % TOKEN_ALPHABET.length]);
+        if (chars.length === length) break;
+      }
+    }
+  }
+  return chars.join("");
 }
 
 /** 常量时间字符串比对，防止口令校验时序侧信道泄露 */

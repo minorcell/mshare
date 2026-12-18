@@ -213,4 +213,34 @@ describe("portal", () => {
     expect(apiJs).not.toContain("+7d");
     expect(appJs).not.toContain("+7d");
   });
+
+  it("includes share description fields, search filter, and commit/patch wiring in Portal HTML, CSS, and JS", async () => {
+    const [html, css, apiJs, appJs] = await Promise.all([
+      renderPortalPage().text(),
+      servePortalAsset("/_portal/styles.css")!.text(),
+      servePortalAsset("/_portal/api.js")!.text(),
+      servePortalAsset("/_portal/app.js")!.text(),
+    ]);
+
+    // Search filter and table description display
+    expect(html).toContain('placeholder="Filter by slug or description..."');
+    expect(html).toContain('aria-label="Filter shares by slug or description"');
+    expect(html).toContain('class="slug-desc"');
+    expect(css).toContain(".slug-desc");
+
+    // Drawer and upload modal description inputs
+    expect(html).toContain('id="drawerDescription"');
+    expect(html).toContain('x-model="draft.description"');
+    expect(html).toContain('id="uploadDescription"');
+    expect(html).toContain('x-model="uploadDescription"');
+
+    // Description search, dirty tracking, PATCH, and commit wiring
+    expect(appJs).toContain("it.description");
+    expect(appJs).toContain("this.draft.description");
+    expect(appJs).toContain("description: this.draft.description");
+    expect(appJs).toContain("this.uploadDescription");
+    expect(appJs).toContain("this.uploadPresetSlug");
+    expect(apiJs).toContain("options.description !== undefined");
+    expect(apiJs).toContain("commitPayload.description = options.description");
+  });
 });

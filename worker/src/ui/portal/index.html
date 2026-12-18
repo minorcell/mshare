@@ -199,8 +199,8 @@
             <input
               type="search"
               x-model="search"
-              placeholder="Filter by slug..."
-              aria-label="Filter shares by slug"
+              placeholder="Filter by slug or description..."
+              aria-label="Filter shares by slug or description"
             />
           </div>
           <div class="segmented" role="tablist" aria-label="Filter by status">
@@ -284,7 +284,17 @@
                           <span class="pill pill-accent" x-show="item.indexable">Indexed</span>
                           <span class="pill" x-show="item.spa">SPA</span>
                         </div>
-                        <span class="slug-rev" x-text="item.activeRev"></span>
+                        <span
+                          class="slug-desc"
+                          x-show="item.description"
+                          :title="item.description"
+                          x-text="item.description"
+                        ></span>
+                        <span
+                          class="slug-rev"
+                          x-show="!item.description"
+                          x-text="item.activeRev"
+                        ></span>
                       </div>
                     </td>
 
@@ -530,6 +540,20 @@
             <!-- Policy Controls (explicit Save) -->
             <section class="panel-section">
               <h3>Access Policy</h3>
+
+              <div class="field-group">
+                <div class="field-label-row">
+                  <label for="drawerDescription">Description</label>
+                  <span class="field-hint" x-text="draft.description.length + ' / 200'"></span>
+                </div>
+                <input
+                  id="drawerDescription"
+                  type="text"
+                  maxlength="200"
+                  x-model="draft.description"
+                  placeholder="Optional internal note (Admin Portal & CLI only)"
+                />
+              </div>
 
               <div class="field-group">
                 <label>Access Mode</label>
@@ -847,6 +871,21 @@
             >
               Existing share — publishing deploys a new revision atomically.
             </p>
+          </div>
+
+          <div class="field-group">
+            <div class="field-label-row">
+              <label for="uploadDescription">Description (optional)</label>
+              <span class="field-hint" x-text="uploadDescription.length + ' / 200'"></span>
+            </div>
+            <input
+              id="uploadDescription"
+              type="text"
+              maxlength="200"
+              x-model="uploadDescription"
+              :disabled="uploading"
+              placeholder="e.g. Q4 growth report for leadership review"
+            />
           </div>
 
           <div class="field-group">

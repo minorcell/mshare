@@ -3,9 +3,11 @@ import {
   decryptToken,
   encryptToken,
   randomHex,
+  randomToken,
   signAdminSession,
   signShareSession,
   timingSafeEqual,
+  TOKEN_ALPHABET,
   verifyAdminSession,
   verifyShareSession,
 } from "./crypto.ts";
@@ -24,6 +26,72 @@ describe("crypto", () => {
     it("支持自定义字节长度", () => {
       expect(randomHex(4)).toMatch(/^[0-9a-f]{8}$/);
       expect(randomHex(16)).toMatch(/^[0-9a-f]{32}$/);
+    });
+  });
+
+  describe("randomToken", () => {
+    const SHORT_TOKEN_RE = /^[2-9A-HJ-NP-Za-km-z]+$/;
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("generates a 12-char unambiguous token by default with zero ambiguous chars and high uniqueness", () => {
+      expect(TOKEN_ALPHABET).not.toMatch(/[0OIl1]/);
+
+      const seen = new Set<string>();
+      for (let i = 0; i < 64; i += 1) {
+        const tok = randomToken();
+        expect(tok).toHaveLength(12);
+        expect(tok).toMatch(SHORT_TOKEN_RE);
+        expect(tok).not.toMatch(/[0OIl1]/);
+        seen.add(tok);
+      }
+      expect(seen.size).toBe(64);
+    });
+
+    it("supports custom token lengths", () => {
+      const shortTok = randomToken(6);
+      const longTok = randomToken(20);
+
+      expect(shortTok).toHaveLength(6);
+      expect(shortTok).toMatch(SHORT_TOKEN_RE);
+      expect(longTok).toHaveLength(20);
+      expect(longTok).toMatch(SHORT_TOKEN_RE);
+    });
+
+    it("uses rejection sampling to discard bytes >= threshold and retry until full length is reached", () => {
+      let callCount = 0;
+      const getRandomValuesSpy = vi
+        .spyOn(crypto, "getRandomValues")
+        .mockImplementation((array: ArrayBufferView) => {
+          const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+          callCount += 1;
+          if (callCount === 1) {
+            // Fill entire first batch with rejected values (>= 232 and exact boundary >= 228)
+            for (let i = 0; i < bytes.length; i += 1) {
+              bytes[i] = i % 2 === 0 ? 232 + (i % 24) : 228 + (i % 28);
+            }
+          } else {
+            // Second batch mixes rejected bytes (>= 232) and valid bytes (< 228)
+            bytes.fill(240);
+            bytes[0] = 255;
+            bytes[1] = 0;
+            bytes[2] = 232;
+            bytes[3] = 1;
+            bytes[4] = 57; // wraps modulo 57 -> index 0
+            bytes[5] = 227; // highest accepted byte -> 227 % 57 = 56 (last char in alphabet)
+          }
+          return array;
+        });
+
+      const tok = randomToken(4);
+
+      expect(getRandomValuesSpy).toHaveBeenCalledTimes(2);
+      expect(tok).toBe(
+        TOKEN_ALPHABET[0] + TOKEN_ALPHABET[1] + TOKEN_ALPHABET[0] + TOKEN_ALPHABET[56],
+      );
+      expect(tok).toMatch(SHORT_TOKEN_RE);
     });
   });
 

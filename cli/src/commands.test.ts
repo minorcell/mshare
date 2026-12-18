@@ -14,6 +14,7 @@ const ENV = {
 function makeView(overrides: Partial<ShareAdminView> = {}): ShareAdminView {
   return {
     slug: "demo",
+    description: "",
     activeRev: "r_1",
     mode: "token",
     token: "tok-1",
@@ -462,6 +463,71 @@ describe("cli commands", () => {
         }),
       ).rejects.toThrow("Failed to upload file-07.txt (500): disk full");
       expect(commitCalled).toBe(false);
+    });
+
+    it('supports --description, --desc, clearing via --description "", Desc: output, and rejects combined --description + --desc', async () => {
+      const dir = makeTempDir();
+      writeFileSync(join(dir, "index.html"), "<h1>desc</h1>");
+
+      // Reject combining --description and --desc
+      await expect(
+        runCli(["deploy", dir, "--slug", "demo", "--description", "a", "--desc", "b"], {
+          env: ENV,
+          fetchImpl: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+          revGenerator: () => "r_conflict",
+          stdout: () => {},
+        }),
+      ).rejects.toThrow("Cannot combine --description and --desc");
+
+      // --description sends description and prints Desc: line
+      const commitBodies: Array<Record<string, unknown>> = [];
+      const deployFetch: typeof fetch = async (input, init) => {
+        if (String(input).endsWith("/commit")) {
+          const body = JSON.parse(init?.body as string) as Record<string, unknown>;
+          commitBodies.push(body);
+          return new Response(
+            JSON.stringify(
+              makeView({
+                description: typeof body.description === "string" ? body.description : "",
+              }),
+            ),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      };
+
+      const fullLines: string[] = [];
+      await runCli(["deploy", dir, "--slug", "demo", "--description", "Q4 Growth Brief"], {
+        env: ENV,
+        fetchImpl: deployFetch,
+        revGenerator: () => "r_d1",
+        stdout: (l) => fullLines.push(l),
+      });
+      expect(commitBodies[0].description).toBe("Q4 Growth Brief");
+      expect(fullLines).toContain("Desc:    Q4 Growth Brief");
+
+      // --desc alias sends description and prints Desc: line
+      const shortLines: string[] = [];
+      await runCli(["deploy", dir, "--slug", "demo", "--desc", "Short alias note"], {
+        env: ENV,
+        fetchImpl: deployFetch,
+        revGenerator: () => "r_d2",
+        stdout: (l) => shortLines.push(l),
+      });
+      expect(commitBodies[1].description).toBe("Short alias note");
+      expect(shortLines).toContain("Desc:    Short alias note");
+
+      // --description "" clears description and omits Desc: line
+      const clearLines: string[] = [];
+      await runCli(["deploy", dir, "--slug", "demo", "--description", ""], {
+        env: ENV,
+        fetchImpl: deployFetch,
+        revGenerator: () => "r_d3",
+        stdout: (l) => clearLines.push(l),
+      });
+      expect(commitBodies[2].description).toBe("");
+      expect(clearLines.some((l) => l.startsWith("Desc:"))).toBe(false);
     });
   });
 
@@ -950,6 +1016,103 @@ describe("cli commands", () => {
         stdout: (l) => disableOut.push(l),
       });
       expect(payloads[1].indexable).toBe(false);
+    });
+
+    it('update supports --description, --desc, clearing via --description "", and rejects combined --description + --desc', async () => {
+      const neverCalledFetch = vi.fn<typeof fetch>();
+      await expect(
+        runCli(["update", "demo", "--description", "a", "--desc", "b"], {
+          env: ENV,
+          fetchImpl: neverCalledFetch,
+          stdout: () => {},
+        }),
+      ).rejects.toThrow("Cannot combine --description and --desc");
+      expect(neverCalledFetch).not.toHaveBeenCalled();
+
+      const payloads: Array<Record<string, unknown>> = [];
+      const updateFetch: typeof fetch = async (_input, init) => {
+        const body = JSON.parse(init?.body as string) as Record<string, unknown>;
+        payloads.push(body);
+        return new Response(
+          JSON.stringify(
+            makeView({
+              description: typeof body.description === "string" ? body.description : "",
+            }),
+          ),
+          { status: 200 },
+        );
+      };
+
+      await runCli(["update", "demo", "--description", "Updated full"], {
+        env: ENV,
+        fetchImpl: updateFetch,
+        stdout: () => {},
+      });
+      await runCli(["update", "demo", "--desc", "Updated short"], {
+        env: ENV,
+        fetchImpl: updateFetch,
+        stdout: () => {},
+      });
+      await runCli(["update", "demo", "--description", ""], {
+        env: ENV,
+        fetchImpl: updateFetch,
+        stdout: () => {},
+      });
+
+      expect(payloads.map((p) => p.description)).toEqual(["Updated full", "Updated short", ""]);
+    });
+
+    it("info prints Desc: when present and omits it when empty; list appends description only when present", async () => {
+      const withDesc = makeView({
+        slug: "noted",
+        description: "Leadership Q4 review",
+        shareUrl: "https://share.example.com/noted/?token=tok-1",
+      });
+      const withoutDesc = makeView({
+        slug: "plain",
+        description: "",
+        shareUrl: "https://share.example.com/plain/?token=tok-1",
+      });
+
+      const fetchMock: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/shares")) {
+          return new Response(JSON.stringify({ items: [withDesc, withoutDesc] }), { status: 200 });
+        }
+        if (url.endsWith("/api/shares/noted")) {
+          return new Response(JSON.stringify(withDesc), { status: 200 });
+        }
+        return new Response(JSON.stringify(withoutDesc), { status: 200 });
+      };
+
+      const notedInfo: string[] = [];
+      await runCli(["info", "noted"], {
+        env: ENV,
+        fetchImpl: fetchMock,
+        stdout: (l) => notedInfo.push(l),
+      });
+      expect(notedInfo).toContain("Desc:      Leadership Q4 review");
+
+      const plainInfo: string[] = [];
+      await runCli(["info", "plain"], {
+        env: ENV,
+        fetchImpl: fetchMock,
+        stdout: (l) => plainInfo.push(l),
+      });
+      expect(plainInfo.some((l) => l.startsWith("Desc:"))).toBe(false);
+
+      const listLines: string[] = [];
+      await runCli(["list"], {
+        env: ENV,
+        fetchImpl: fetchMock,
+        stdout: (l) => listLines.push(l),
+      });
+      expect(listLines[0]).toBe(
+        `noted\tactive\ttoken\t2026-06-08T00:00:00.000Z\thttps://share.example.com/noted/?token=tok-1\tLeadership Q4 review`,
+      );
+      expect(listLines[1]).toBe(
+        `plain\tactive\ttoken\t2026-06-08T00:00:00.000Z\thttps://share.example.com/plain/?token=tok-1`,
+      );
     });
   });
 });
