@@ -3,7 +3,7 @@ import { buildR2Key, serveAsset } from "./assets.ts";
 import { sweepStaleAssets } from "./cleanup.ts";
 import type { Env, WaitUntilContext } from "./env.ts";
 import { applySecurityHeaders, evaluateGate } from "./gate.ts";
-import { renderGatewayPage, renderPortalPage } from "./portal.ts";
+import { renderGatewayPage, renderPortalPage, servePortalAsset } from "./portal.ts";
 import { checkRateLimit, getClientIp } from "./ratelimit.ts";
 import { isExpired, isIndexableShare, ShareStore } from "./share.ts";
 import { resolveTurnstileConfig } from "./turnstile.ts";
@@ -124,7 +124,8 @@ export async function handleFetch(
     return renderRootLlmsTxt(env, url.origin, isAdminHost, nowMs);
   }
 
-  const isAdminRoute = pathname === "/" || pathname.startsWith("/api/");
+  const isAdminRoute =
+    pathname === "/" || pathname.startsWith("/api/") || pathname.startsWith("/_portal/");
 
   if (adminHost !== "") {
     if (isAdminRoute && !isAdminHost) {
@@ -140,6 +141,10 @@ export async function handleFetch(
 
   if (pathname === "/") {
     return renderPortalPage();
+  }
+
+  if (pathname.startsWith("/_portal/")) {
+    return servePortalAsset(pathname) ?? notFoundResponse();
   }
 
   if (pathname.startsWith("/api/")) {
