@@ -188,15 +188,13 @@ mshare prune --dry-run                                         # 预览并批量
 
 ---
 
-## 安全机制与工程底线
+## 隐私与安全
 
-- **全子资源拦截**：未校验通过、已下线或已过期的分享项，包括 `.js` / `.json` / `.css` / 图片在内的全部子资源一律返回 `401` / `410`。
-- **独立 `ADMIN_HOST` 同源隔离与白标开关（`HIDE_BRANDING`）**：配置 `ADMIN_HOST` 与 `SHARE_ORIGIN` 后，管理后台（`/`）与管理接口（`/api/*`）仅在独立管理域名提供，分享域名根目录展示 Nginx 风格极简网关页，彻底杜绝分享页脚本调用管理 API；设置 `HIDE_BRANDING="true"` 可在解锁页、状态页（`410`/`404`）和网关页隐藏 `mshare` 品牌与外链（用户发布的静态 HTML 始终原样透传、不做任何注入）。
-- **`HttpOnly` 会话与 CSRF 校验**：管理后台采用后端签发的 `HttpOnly; Secure; SameSite=Strict` Cookie（限定 `Path=/api` 并校验同源写请求），不在 `sessionStorage` / `localStorage` 中存放密钥；分享页解锁写入按 `/<slug>/` 隔离的 `HttpOnly` Cookie。
-- **对称加密口令与解耦计数**：分享口令使用 AES-GCM 加密存 KV 并做常量时间比对；访问计数拆至独立 `visits:<slug>` key，读路径绝不覆写主记录。
-- **显式 `--indexable` 收录与 Agent 发现**：所有分享默认带 `X-Robots-Tag: noindex, nofollow`。仅活跃、未过期且显式开启 `--indexable` 的 `public` 分享才会放开收录、写入动态 `/robots.txt`，并在存在 `llms.txt` 时暴露于根 `/llms.txt`。
-- **内置分层限流、Turnstile 与定时 R2 清理**：自带 Workers 原生 `ratelimits`、可选 Turnstile 人机验证，以及每日 Cron Trigger（`0 3 * * *`）+ `POST /api/cleanup` 自动回收过期 7 天以上的分享、历史旧版本和孤儿上传对象。
-- **100% 测试覆盖 + 真实 Miniflare E2E**：CI 强制门禁覆盖 `pnpm check`、`pnpm test:pack` 与 `pnpm test:e2e:worker`。
+- **整包拦截，不只拦首页**：未解锁、已撤回或已过期的分享，连同里面的图片、样式、脚本和数据文件都会一并拦截，没法靠猜文件地址绕过。
+- **默认不被搜索引擎收录**：所有分享默认禁止爬虫抓取；只有你明确开启公开收录的页面，才会放开搜索与 AI 发现。
+- **防暴力试密码**：解锁页自带请求限流，敏感分享还可以按需开启 Cloudflare Turnstile 人机验证。
+- **后台可独立隔离，页面零篡改**：可以把管理后台放到独立域名（`ADMIN_HOST`），彻底与分享链接分开；你上传的 HTML 原样输出，也可以按需隐藏解锁页和状态页的 `mshare` 标识（`HIDE_BRANDING`）。
+- **即时失效与自动清理**：过期或手动撤回后立刻不可访问，过期文件和历史版本会每天自动清理，不会在你的 R2 里越积越多。
 
 ---
 
