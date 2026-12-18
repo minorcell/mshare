@@ -229,6 +229,8 @@ async function run() {
   assert.deepEqual(unlockCodes, [401, 401, 429]);
   const unlockGateHtml = await firstUnlockRes.text();
   assert.ok(unlockGateHtml.includes("<title>Unlock Share — live</title>"));
+  assert.ok(unlockGateHtml.includes("https://share.minorcell.dev/mshare/"));
+  assert.ok(!unlockGateHtml.includes("Path-scoped HttpOnly session"));
   assert.ok(!unlockGateHtml.includes("Internal Live Password Note"));
 
   // 5. Real compiled CLI <-> Miniflare full lifecycle (isolated HOME)
@@ -334,12 +336,34 @@ async function run() {
     401,
   );
 
-  // Revoke -> 410 + Clear-Site-Data, re-enable via update -> 200, delete -> 404
+  // Revoke -> 410 + Clear-Site-Data (plain text for non-HTML, branded HTML for browsers), re-enable -> 200, delete -> 404
   runCli(["revoke", "cli-e2e"]);
   const revokedRoot = await fetch(`${baseUrl}/cli-e2e/`);
   assert.equal(revokedRoot.status, 410);
   assert.equal(revokedRoot.headers.get("clear-site-data"), '"cache", "storage"');
   assert.equal((await fetch(`${baseUrl}/cli-e2e/assets/app.a1b2c3d4.js`)).status, 410);
+
+  const revokedHtmlRes = await fetch(`${baseUrl}/cli-e2e/`, {
+    headers: { Accept: "text/html,application/xhtml+xml", "Sec-Fetch-Dest": "document" },
+  });
+  assert.equal(revokedHtmlRes.status, 410);
+  assert.equal(revokedHtmlRes.headers.get("content-type"), "text/html; charset=utf-8");
+  const revokedHtml = await revokedHtmlRes.text();
+  assert.ok(revokedHtml.includes("Share unavailable"));
+  assert.ok(revokedHtml.includes("https://share.minorcell.dev/mshare/"));
+
+  const missingHtmlRes = await fetch(`${baseUrl}/does-not-exist-e2e/`, {
+    headers: {
+      Accept: "text/html,application/xhtml+xml",
+      "Sec-Fetch-Dest": "document",
+      "CF-Connecting-IP": "203.0.113.65",
+    },
+  });
+  assert.equal(missingHtmlRes.status, 404);
+  assert.equal(missingHtmlRes.headers.get("content-type"), "text/html; charset=utf-8");
+  const missingHtml = await missingHtmlRes.text();
+  assert.ok(missingHtml.includes("Share not found"));
+  assert.ok(!missingHtml.includes("does-not-exist-e2e"));
 
   runCli(["update", "cli-e2e", "--enable", "--ttl", "14d", "--json"]);
   const reUnlock = await fetch(`${baseUrl}/cli-e2e/?token=${encodeURIComponent(rotated.token)}`, {

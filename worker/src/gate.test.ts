@@ -172,6 +172,11 @@ describe("gate", () => {
             "https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png",
           );
           expect(html).toContain('class="brand-logo"');
+          expect(html).toContain("https://share.minorcell.dev/mshare/");
+          expect(html).toContain("Shared with");
+          expect(html).toContain("Host your own");
+          expect(html).not.toContain("Path-scoped HttpOnly session");
+          expect(html).not.toContain("noindex · no-store");
           expect(html).not.toContain('<div class="brand-mark">m</div>');
           expect(html).not.toContain("brand-mark");
           expect(CJK_REGEX.test(html)).toBe(false);
@@ -221,6 +226,22 @@ describe("gate", () => {
       expect(html).toContain('data-sitekey="site&quot;&amp;&lt;key&gt;"');
       expect(html).toContain('data-action="unlock"');
       expect(html).toContain('data-theme="auto"');
+    });
+
+    it("removes mshare branding, logo, and outbound attribution when hideBranding is true", async () => {
+      const res = renderPasswordPage("client-demo", "none", undefined, true);
+      expect(res.status).toBe(401);
+      assertGateHtmlSecurityHeaders(res);
+
+      const html = await res.text();
+      expect(html).toContain("<title>Unlock Share — client-demo</title>");
+      expect(html).toContain("Private Preview");
+      expect(html).toContain("/client-demo/");
+      expect(html).not.toContain("mshare");
+      expect(html).not.toContain("https://share.minorcell.dev/mshare/");
+      expect(html).not.toContain('rel="icon"');
+      expect(html).not.toContain("<footer");
+      expect(PLACEHOLDER_REGEX.test(html)).toBe(false);
     });
   });
 
@@ -272,6 +293,71 @@ describe("gate", () => {
         const body = await res2.response.text();
         expect(body).toBe("This share has expired.");
         expect(CJK_REGEX.test(body)).toBe(false);
+      }
+    });
+
+    it("returns branded HTML 410 status pages for browser document requests and respects hideBranding", async () => {
+      const disabled = await createRecord({ enabled: false });
+      const browserHeaders = {
+        Accept: "text/html,application/xhtml+xml",
+        "Sec-Fetch-Dest": "document",
+      };
+
+      const revokedRes = await evaluateGate(
+        new Request("https://share.example.com/my-demo/", { headers: browserHeaders }),
+        disabled,
+        "",
+        ADMIN_SECRET,
+        NOW_MS,
+      );
+      expect(revokedRes.allowed).toBe(false);
+      if (!revokedRes.allowed) {
+        expect(revokedRes.response.status).toBe(410);
+        expect(revokedRes.response.headers.get("Clear-Site-Data")).toBe('"cache", "storage"');
+        assertGateHtmlSecurityHeaders(revokedRes.response);
+        const html = await revokedRes.response.text();
+        expect(html).toContain("Share unavailable");
+        expect(html).toContain("410 · REVOKED");
+        expect(html).toContain("https://share.minorcell.dev/mshare/");
+      }
+
+      const expired = await createRecord({ expiresAt: "2026-05-01T00:00:00.000Z" });
+      const expiredRes = await evaluateGate(
+        new Request("https://share.example.com/my-demo/", { headers: browserHeaders }),
+        expired,
+        "",
+        ADMIN_SECRET,
+        NOW_MS,
+        {
+          hideBranding: true,
+        },
+      );
+      expect(expiredRes.allowed).toBe(false);
+      if (!expiredRes.allowed) {
+        expect(expiredRes.response.status).toBe(410);
+        expect(expiredRes.response.headers.get("Clear-Site-Data")).toBe('"cache", "storage"');
+        assertGateHtmlSecurityHeaders(expiredRes.response);
+        const html = await expiredRes.response.text();
+        expect(html).toContain("Share expired");
+        expect(html).toContain("410 · EXPIRED");
+        expect(html).not.toContain("mshare");
+      }
+
+      // Subresource requests on an expired share stay lightweight text/plain
+      const scriptRes = await evaluateGate(
+        new Request("https://share.example.com/my-demo/app.js", {
+          headers: { Accept: "text/html,*/*", "Sec-Fetch-Dest": "script" },
+        }),
+        expired,
+        "app.js",
+        ADMIN_SECRET,
+        NOW_MS,
+      );
+      expect(scriptRes.allowed).toBe(false);
+      if (!scriptRes.allowed) {
+        expect(scriptRes.response.status).toBe(410);
+        assertPlainTextSecurityHeaders(scriptRes.response);
+        expect(await scriptRes.response.text()).toBe("This share has expired.");
       }
     });
 

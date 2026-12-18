@@ -65,4 +65,6 @@ export interface Env {
   ADMIN_HOST?: string;
   /** Optional public share origin (e.g. https://share.example.com) used to build shareUrl when serving Admin API on ADMIN_HOST */
   SHARE_ORIGIN?: string;
+  /** Optional: set to "true" or "1" to hide mshare branding and outbound links on visitor-facing pages */
+  HIDE_BRANDING?: string;
 }

@@ -6,6 +6,7 @@ import { applySecurityHeaders, evaluateGate } from "./gate.ts";
 import { renderGatewayPage, renderPortalPage, servePortalAsset } from "./portal.ts";
 import { checkRateLimit, getClientIp } from "./ratelimit.ts";
 import { isExpired, isIndexableShare, ShareStore } from "./share.ts";
+import { isBrandingHidden, prefersHtml, renderStatusPage } from "./status.ts";
 import { resolveTurnstileConfig } from "./turnstile.ts";
 
 function normalizeHost(host?: string): string {
@@ -115,6 +116,7 @@ export async function handleFetch(
 
   const adminHost = normalizeHost(env.ADMIN_HOST);
   const isAdminHost = adminHost !== "" && url.hostname.toLowerCase() === adminHost;
+  const hideBranding = isBrandingHidden(env);
 
   if (pathname === "/robots.txt") {
     return renderRobotsTxt(env, isAdminHost, nowMs);
@@ -130,7 +132,7 @@ export async function handleFetch(
   if (adminHost !== "") {
     if (isAdminRoute && !isAdminHost) {
       if (pathname === "/") {
-        return renderGatewayPage();
+        return renderGatewayPage(hideBranding);
       }
       return notFoundResponse();
     }
@@ -171,12 +173,19 @@ export async function handleFetch(
 
   if (!record) {
     const withinLimit = await checkRateLimit(env.MISS_RATE_LIMITER, `miss:${getClientIp(request)}`);
-    const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
-    applySecurityHeaders(headers, false);
     if (!withinLimit) {
-      headers.set("Retry-After", "60");
+      const headers = new Headers({
+        "Content-Type": "text/plain; charset=utf-8",
+        "Retry-After": "60",
+      });
+      applySecurityHeaders(headers, false);
       return new Response("Too Many Requests", { status: 429, headers });
     }
+    if (prefersHtml(request)) {
+      return renderStatusPage("not_found", hideBranding);
+    }
+    const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
+    applySecurityHeaders(headers, false);
     return new Response("Not Found", { status: 404, headers });
   }
 
@@ -184,6 +193,7 @@ export async function handleFetch(
     unlockRateLimiter: env.UNLOCK_RATE_LIMITER,
     turnstile: resolveTurnstileConfig(env),
     fetchFn,
+    hideBranding,
   });
   if (!gate.allowed) {
     return gate.response;

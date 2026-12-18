@@ -191,7 +191,7 @@ mshare prune --dry-run                                         # 预览并批量
 ## 安全机制与工程底线
 
 - **全子资源拦截**：未校验通过、已下线或已过期的分享项，包括 `.js` / `.json` / `.css` / 图片在内的全部子资源一律返回 `401` / `410`。
-- **独立 `ADMIN_HOST` 同源隔离**：配置 `ADMIN_HOST` 与 `SHARE_ORIGIN` 后，管理后台（`/`）与管理接口（`/api/*`）仅在独立管理域名提供，分享域名根目录展示 Nginx 风格极简网关页，彻底杜绝分享页脚本调用管理 API。
+- **独立 `ADMIN_HOST` 同源隔离与白标开关（`HIDE_BRANDING`）**：配置 `ADMIN_HOST` 与 `SHARE_ORIGIN` 后，管理后台（`/`）与管理接口（`/api/*`）仅在独立管理域名提供，分享域名根目录展示 Nginx 风格极简网关页，彻底杜绝分享页脚本调用管理 API；设置 `HIDE_BRANDING="true"` 可在解锁页、状态页（`410`/`404`）和网关页隐藏 `mshare` 品牌与外链（用户发布的静态 HTML 始终原样透传、不做任何注入）。
 - **`HttpOnly` 会话与 CSRF 校验**：管理后台采用后端签发的 `HttpOnly; Secure; SameSite=Strict` Cookie（限定 `Path=/api` 并校验同源写请求），不在 `sessionStorage` / `localStorage` 中存放密钥；分享页解锁写入按 `/<slug>/` 隔离的 `HttpOnly` Cookie。
 - **对称加密口令与解耦计数**：分享口令使用 AES-GCM 加密存 KV 并做常量时间比对；访问计数拆至独立 `visits:<slug>` key，读路径绝不覆写主记录。
 - **显式 `--indexable` 收录与 Agent 发现**：所有分享默认带 `X-Robots-Tag: noindex, nofollow`。仅活跃、未过期且显式开启 `--indexable` 的 `public` 分享才会放开收录、写入动态 `/robots.txt`，并在存在 `llms.txt` 时暴露于根 `/llms.txt`。
