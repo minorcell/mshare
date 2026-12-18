@@ -193,6 +193,12 @@ describe("one-click Deploy to Cloudflare template and CI contract", () => {
     expect(workflow).toContain("command: deploy --config wrangler.deploy.jsonc");
   });
 
+  it("keeps pnpm-workspace.yaml compatible with pnpm v9 on Cloudflare Workers Builds", () => {
+    const workspaceYaml = readRepoFile("pnpm-workspace.yaml");
+    expect(workspaceYaml).toMatch(/^packages:\s*\n\s*-\s*["']?\.["']?/m);
+    expect(workspaceYaml).toContain("esbuild: true");
+  });
+
   it("exposes the official Deploy to Cloudflare URL across docs and landing site", () => {
     for (const file of ["README.md", "README.zh-CN.md", "site/index.html", "site/llms.txt"]) {
       const content = readRepoFile(file);
