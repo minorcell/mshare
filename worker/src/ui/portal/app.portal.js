@@ -19,6 +19,26 @@
     "30d": 30 * 24 * 3600 * 1000,
   };
 
+  const UPDATE_CACHE_TTL_MS = 24 * 3600 * 1000;
+  const GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/minorcell/mshare/releases/latest";
+  const GITHUB_RELEASES_FALLBACK_URL = "https://github.com/minorcell/mshare/releases/latest";
+
+  function parseStableSemver(raw) {
+    const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(raw || "").trim());
+    if (!match) return null;
+    return [Number(match[1]), Number(match[2]), Number(match[3])];
+  }
+
+  function isNewerVersion(latest, current) {
+    const a = parseStableSemver(latest);
+    const b = parseStableSemver(current);
+    if (!a || !b) return false;
+    for (let i = 0; i < 3; i += 1) {
+      if (a[i] !== b[i]) return a[i] > b[i];
+    }
+    return false;
+  }
+
   function sanitizeSlug(raw) {
     return String(raw || "")
       .toLowerCase()
@@ -190,6 +210,16 @@
       cleaningUp: false,
       busySlug: "",
       openCopyMenuSlug: "",
+
+      // Version & update awareness state
+      workerVersion: "",
+      updateCheckDisabled: false,
+      updateChecked: false,
+      latestVersion: "",
+      latestReleaseUrl: GITHUB_RELEASES_FALLBACK_URL,
+      updateAvailable: false,
+      updateDismissed: false,
+      upgradeOpen: false,
 
       // Toast state
       toastMessage: "",
@@ -402,6 +432,10 @@
           this.openCopyMenuSlug = "";
           return;
         }
+        if (this.upgradeOpen) {
+          this.closeUpgradeModal();
+          return;
+        }
         if (this.uploadOpen && !this.uploading) {
           this.closeUploadModal();
           return;
@@ -433,6 +467,7 @@
         this.items = [];
         this.closeDrawer();
         this.uploadOpen = false;
+        this.upgradeOpen = false;
         this.view = "login";
         this.loginError = "";
         this.$nextTick(refreshLucideIcons);
@@ -443,7 +478,14 @@
         try {
           const data = await api.listShares();
           this.items = data.items || [];
+          if (typeof data.workerVersion === "string") {
+            this.workerVersion = data.workerVersion;
+          }
+          if (typeof data.updateCheckDisabled === "boolean") {
+            this.updateCheckDisabled = data.updateCheckDisabled;
+          }
           this.view = "dashboard";
+          this.checkForUpdates();
           if (this.drawerOpen && !this.selectedItem) {
             this.closeDrawer();
           }
@@ -815,6 +857,108 @@
         if (this.uploadAbortController) {
           this.uploadAbortController.abort();
         }
+      },
+
+      applyUpdateRelease: function (latestVersion, releaseUrl) {
+        const clean = String(latestVersion || "").replace(/^v/i, "");
+        if (!clean || !isNewerVersion(clean, this.workerVersion)) {
+          this.updateAvailable = false;
+          return;
+        }
+        let dismissed = "";
+        try {
+          dismissed = localStorage.getItem("mshare_dismissed_update_version") || "";
+        } catch {}
+        this.latestVersion = clean;
+        this.latestReleaseUrl = releaseUrl || GITHUB_RELEASES_FALLBACK_URL;
+        this.updateAvailable = true;
+        this.updateDismissed = dismissed === clean;
+        this.$nextTick(refreshLucideIcons);
+      },
+
+      checkForUpdates: function () {
+        if (this.updateChecked || this.updateCheckDisabled || !this.workerVersion) {
+          return;
+        }
+        this.updateChecked = true;
+
+        try {
+          const cachedRaw = localStorage.getItem("mshare_update_check_v1");
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw);
+            if (
+              cached &&
+              typeof cached.checkedAt === "number" &&
+              Date.now() - cached.checkedAt < UPDATE_CACHE_TTL_MS &&
+              typeof cached.latestVersion === "string"
+            ) {
+              this.applyUpdateRelease(cached.latestVersion, cached.releaseUrl);
+              return;
+            }
+          }
+        } catch {}
+
+        const self = this;
+        const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = controller
+          ? setTimeout(function () {
+              controller.abort();
+            }, 5000)
+          : null;
+
+        fetch(GITHUB_LATEST_RELEASE_API, {
+          headers: { Accept: "application/vnd.github+json" },
+          signal: controller ? controller.signal : undefined,
+        })
+          .then(function (res) {
+            if (!res.ok) return null;
+            return res.json();
+          })
+          .then(function (release) {
+            if (!release || typeof release.tag_name !== "string") return;
+            const clean = release.tag_name.replace(/^v/i, "");
+            const releaseUrl =
+              typeof release.html_url === "string"
+                ? release.html_url
+                : GITHUB_RELEASES_FALLBACK_URL;
+            try {
+              localStorage.setItem(
+                "mshare_update_check_v1",
+                JSON.stringify({
+                  checkedAt: Date.now(),
+                  latestVersion: clean,
+                  releaseUrl: releaseUrl,
+                }),
+              );
+            } catch {}
+            self.applyUpdateRelease(clean, releaseUrl);
+          })
+          .catch(function () {
+            // Silent on offline / rate-limited environments
+          })
+          .finally(function () {
+            if (timer) clearTimeout(timer);
+          });
+      },
+
+      openUpgradeModal: function () {
+        this.openCopyMenuSlug = "";
+        this.upgradeOpen = true;
+        this.$nextTick(refreshLucideIcons);
+      },
+
+      closeUpgradeModal: function () {
+        this.upgradeOpen = false;
+      },
+
+      dismissUpdate: function () {
+        if (this.latestVersion) {
+          try {
+            localStorage.setItem("mshare_dismissed_update_version", this.latestVersion);
+          } catch {}
+        }
+        this.updateDismissed = true;
+        this.upgradeOpen = false;
       },
     };
   };

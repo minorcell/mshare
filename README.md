@@ -144,6 +144,14 @@ pnpm deploy:worker
 - **Secrets**: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (optionally `NPM_TOKEN`, `CODECOV_TOKEN`)
 - **Variables**: `MSHARE_DOMAIN` (e.g. `share.example.com`), `MSHARE_KV_ID`, `MSHARE_R2_BUCKET` (defaults to `mshare-assets`), and optionally `MSHARE_ADMIN_HOST` (e.g. `admin.share.example.com` for full origin isolation) and `MSHARE_TURNSTILE_SITE_KEY` (paired with Worker secret `TURNSTILE_SECRET_KEY`)
 
+### Staying Up to Date
+
+When a new release ships, the Admin Portal shows a dismissible update pill with upgrade instructions (opt out via `DISABLE_UPDATE_CHECK="true"`), and the CLI prints a non-blocking hint to `stderr` (opt out via `MSHARE_NO_UPDATE_CHECK=1`; automatically silent in `CI=true` and `--json` mode).
+
+- **One-Click Deploy (Cloudflare Workers Builds)**: Run the included **Sync Upstream Release** GitHub Actions workflow manually — or set repository variable `ENABLE_UPSTREAM_SYNC=true` for weekly checks — to open an Upgrade PR on your fork. Merging it triggers Cloudflare to redeploy automatically.
+- **Manual / Wrangler**: `git pull origin main && pnpm install && pnpm deploy:worker`
+- **Local CLI**: `npm install -g @minorcell/mshare@latest`
+
 ---
 
 ## Usage

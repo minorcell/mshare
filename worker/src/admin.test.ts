@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { handleAdminRequest, type ShareAdminView } from "./admin.ts";
+import { handleAdminRequest, isUpdateCheckDisabled, type ShareAdminView } from "./admin.ts";
 import { DEFAULT_EXPIRED_GRACE_MS } from "./cleanup.ts";
 import { encryptToken } from "./crypto.ts";
 import type { Env, KVStore, R2BucketLike, R2ObjectLike } from "./env.ts";
 import { handleFetch } from "./index.ts";
 import { ShareStore } from "./share.ts";
+import { WORKER_VERSION } from "./version.ts";
 
 const ADMIN_TOKEN = "super-admin-token";
 const ADMIN_SECRET = "super-admin-secret";
@@ -1996,6 +1997,44 @@ describe("admin", () => {
       expect(llmsText).toContain("/pub-note/");
       expect(llmsText).not.toContain(privateNote);
       expect(llmsText).not.toContain(publicNote);
+    });
+  });
+
+  describe("version metadata & DISABLE_UPDATE_CHECK", () => {
+    it("exposes workerVersion and updateCheckDisabled on GET /api/meta and GET /api/shares only when authenticated", async () => {
+      const { env } = createTestEnv();
+
+      expect(isUpdateCheckDisabled({})).toBe(false);
+      expect(isUpdateCheckDisabled({ DISABLE_UPDATE_CHECK: "true" })).toBe(true);
+      expect(isUpdateCheckDisabled({ DISABLE_UPDATE_CHECK: " 1 " })).toBe(true);
+      expect(isUpdateCheckDisabled({ DISABLE_UPDATE_CHECK: "false" })).toBe(false);
+
+      // Unauthenticated /api/meta is rejected
+      const unauthRes = await handleAdminRequest(new Request(`${ORIGIN}/api/meta`), env, NOW_MS);
+      expect(unauthRes.status).toBe(401);
+
+      // Authenticated /api/meta returns workerVersion & updateCheckDisabled: false
+      const metaRes = await handleAdminRequest(authRequest("/meta"), env, NOW_MS);
+      expect(metaRes.status).toBe(200);
+      expect(await metaRes.json()).toEqual({
+        workerVersion: WORKER_VERSION,
+        updateCheckDisabled: false,
+      });
+
+      // Opt-out via DISABLE_UPDATE_CHECK="true" reflects in both /api/meta and /api/shares
+      env.DISABLE_UPDATE_CHECK = "true";
+      const metaOptOut = await handleAdminRequest(authRequest("/meta"), env, NOW_MS);
+      expect(await metaOptOut.json()).toEqual({
+        workerVersion: WORKER_VERSION,
+        updateCheckDisabled: true,
+      });
+
+      const listOptOut = await handleAdminRequest(authRequest("/shares"), env, NOW_MS);
+      expect(await listOptOut.json()).toEqual({
+        items: [],
+        workerVersion: WORKER_VERSION,
+        updateCheckDisabled: true,
+      });
     });
   });
 });

@@ -5,14 +5,17 @@ import type { ShareMode } from "../../worker/src/share.ts";
 import { MshareClient } from "./client.ts";
 import { loadConfigWithSource, removeConfig, saveConfig } from "./config.ts";
 import { collectFiles } from "./files.ts";
+import { checkForUpdates, defaultUpdateCachePath, formatUpdateHints } from "./update-check.ts";
 
 export interface CliRuntimeDeps {
   configPath?: string;
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
   stdout?: (line: string) => void;
+  stderr?: (line: string) => void;
   revGenerator?: () => string;
   version?: string;
+  nowMs?: number;
 }
 
 type ShareStatus = "active" | "expired" | "disabled";
@@ -136,8 +139,24 @@ function readPackageVersion(): string {
 /** 执行 mshare CLI 命令主逻辑 */
 export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise<void> {
   const out = deps.stdout ?? ((line: string) => console.log(line));
+  const errOut = deps.stderr ?? ((line: string) => console.error(line));
+  const currentCliVersion = deps.version ?? readPackageVersion();
   const { command, positionals, flags } = parseCliArgs(argv);
   const asJson = Boolean(flags.json);
+
+  async function maybeEmitUpdateHints(workerVersion?: string): Promise<void> {
+    const result = await checkForUpdates({
+      currentCliVersion,
+      workerVersion,
+      cachePath: defaultUpdateCachePath(deps.configPath),
+      env: deps.env,
+      fetchImpl: deps.fetchImpl,
+      nowMs: deps.nowMs,
+    });
+    for (const hint of formatUpdateHints(result, currentCliVersion, workerVersion)) {
+      errOut(hint);
+    }
+  }
 
   if (command === "help" || command === "--help" || command === "-h") {
     out(HELP_TEXT);
@@ -145,7 +164,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
   }
 
   if (command === "--version" || command === "-v" || command === "version") {
-    out(`mshare v${deps.version ?? readPackageVersion()}`);
+    out(`mshare v${currentCliVersion}`);
     return;
   }
 
@@ -184,16 +203,44 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
   const client = new MshareClient(cfg, deps.fetchImpl);
 
   if (command === "whoami") {
-    const items = await client.list();
+    const { items, workerVersion } = await client.listWithMeta();
+    const updateResult = await checkForUpdates({
+      currentCliVersion,
+      workerVersion,
+      cachePath: defaultUpdateCachePath(deps.configPath),
+      env: deps.env,
+      fetchImpl: deps.fetchImpl,
+      nowMs: deps.nowMs,
+    });
+    const latestVersion =
+      updateResult && (updateResult.cliOutdated || updateResult.workerOutdated)
+        ? updateResult.latestVersion
+        : undefined;
     if (asJson) {
       out(
-        JSON.stringify({ baseUrl: cfg.baseUrl, source, authenticated: true, shares: items.length }),
+        JSON.stringify({
+          baseUrl: cfg.baseUrl,
+          source,
+          authenticated: true,
+          shares: items.length,
+          cliVersion: currentCliVersion,
+          ...(workerVersion ? { workerVersion } : {}),
+          updateAvailable: Boolean(latestVersion),
+          ...(latestVersion ? { latestVersion } : {}),
+        }),
       );
       return;
     }
     out(`URL:     ${cfg.baseUrl}`);
     out(`Source:  ${source}`);
+    out(`CLI:     v${currentCliVersion}`);
+    if (workerVersion) {
+      out(`Worker:  v${workerVersion}`);
+    }
     out(`Status:  ok (${items.length} shares)`);
+    for (const hint of formatUpdateHints(updateResult, currentCliVersion, workerVersion)) {
+      errOut(hint);
+    }
     return;
   }
 
@@ -252,6 +299,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       out(`Token:   ${view.token}`);
     }
     out(`Expires: ${view.expiresAt ?? "never"}`);
+    await maybeEmitUpdateHints();
     return;
   }
 
@@ -262,7 +310,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
         `Invalid status filter: ${statusFilter} (expected: active | expired | disabled)`,
       );
     }
-    const items = await client.list();
+    const { items, workerVersion } = await client.listWithMeta();
     const filtered = statusFilter
       ? items.filter((it) => getShareStatus(it) === statusFilter)
       : items;
@@ -272,6 +320,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     }
     if (filtered.length === 0) {
       out("No shares found.");
+      await maybeEmitUpdateHints(workerVersion);
       return;
     }
     for (const it of filtered) {
@@ -281,6 +330,7 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
         `${it.slug}\t${status}\t${it.mode}\t${it.expiresAt ?? "never"}\t${it.shareUrl}${descSuffix}`,
       );
     }
+    await maybeEmitUpdateHints(workerVersion);
     return;
   }
 

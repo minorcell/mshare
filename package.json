@@ -1,6 +1,6 @@
 {
   "name": "@minorcell/mshare",
-  "version": "0.1.0",
+  "version": "0.3.7",
   "description": "Self-hosted Cloudflare Workers + R2 + KV controlled static sharing gateway and CLI",
   "keywords": [
     "ai-agent",

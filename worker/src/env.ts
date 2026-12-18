@@ -67,4 +67,6 @@ export interface Env {
   SHARE_ORIGIN?: string;
   /** Optional: set to "true" or "1" to hide mshare branding and outbound links on visitor-facing pages */
   HIDE_BRANDING?: string;
+  /** Optional: set to "true" or "1" to disable Admin Portal client-side update checks */
+  DISABLE_UPDATE_CHECK?: string;
 }

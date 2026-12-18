@@ -76,8 +76,20 @@ export class MshareClient {
     });
   }
 
+  async listWithMeta(): Promise<{
+    items: ShareAdminView[];
+    workerVersion?: string;
+    updateCheckDisabled?: boolean;
+  }> {
+    return this.requestJson<{
+      items: ShareAdminView[];
+      workerVersion?: string;
+      updateCheckDisabled?: boolean;
+    }>("/shares");
+  }
+
   async list(): Promise<ShareAdminView[]> {
-    const data = await this.requestJson<{ items: ShareAdminView[] }>("/shares");
+    const data = await this.listWithMeta();
     return data.items;
   }
 

@@ -1,0 +1,85 @@
+name: Sync Upstream Release
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly Monday 04:00 UTC (only runs on self-hosted forks when ENABLE_UPSTREAM_SYNC=true)
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    # Never run on the canonical upstream repository; opt-in on scheduled runs for forks.
+    if: github.repository != 'minorcell/mshare' && (github.event_name == 'workflow_dispatch' || vars.ENABLE_UPSTREAM_SYNC == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check latest upstream mshare release
+        id: check
+        run: |
+          RELEASE_JSON="$(curl -fsSL -H 'Accept: application/vnd.github+json' https://api.github.com/repos/minorcell/mshare/releases/latest)"
+          TAG="$(node -e 'const d = JSON.parse(process.argv[1]); console.log(d.tag_name || "");' "$RELEASE_JSON")"
+          URL="$(node -e 'const d = JSON.parse(process.argv[1]); console.log(d.html_url || "");' "$RELEASE_JSON")"
+          LATEST="${TAG#v}"
+          CURRENT="$(node -e 'console.log(require("./package.json").version || "0.0.0");')"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "latest=${LATEST}" >> "$GITHUB_OUTPUT"
+          echo "current=${CURRENT}" >> "$GITHUB_OUTPUT"
+          echo "release_url=${URL}" >> "$GITHUB_OUTPUT"
+          NEEDS_UPDATE="$(node -e '
+            const parse = (s) => {
+              const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec((s || "").trim());
+              return m ? m.slice(1).map(Number) : null;
+            };
+            const a = parse(process.argv[1]);
+            const b = parse(process.argv[2]);
+            if (!a || !b) { console.log("false"); process.exit(0); }
+            for (let i = 0; i < 3; i++) {
+              if (a[i] !== b[i]) { console.log(a[i] > b[i] ? "true" : "false"); process.exit(0); }
+            }
+            console.log("false");
+          ' "$LATEST" "$CURRENT")"
+          echo "needs_update=${NEEDS_UPDATE}" >> "$GITHUB_OUTPUT"
+          echo "Current: ${CURRENT}, Latest upstream: ${LATEST}, Needs update: ${NEEDS_UPDATE}"
+
+      - name: Merge upstream release tag into upgrade branch and open PR
+        if: steps.check.outputs.needs_update == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.check.outputs.tag }}
+          CURRENT: ${{ steps.check.outputs.current }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          RELEASE_URL: ${{ steps.check.outputs.release_url }}
+        run: |
+          BRANCH="chore/upgrade-mshare-${TAG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/minorcell/mshare.git || git remote set-url upstream https://github.com/minorcell/mshare.git
+          git fetch upstream "refs/tags/${TAG}:refs/tags/${TAG}"
+
+          git checkout -B "$BRANCH"
+          git merge --no-edit "refs/tags/${TAG}"
+          git push --force-with-lease origin "$BRANCH"
+
+          EXISTING_PR="$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')"
+          if [ -z "$EXISTING_PR" ]; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore: upgrade mshare to ${TAG}" \
+              --body "$(cat <<EOF
+          Upgrades this self-hosted \`mshare\` deployment from \`v${CURRENT}\` to \`v${LATEST}\`.
+
+          - Upstream release notes: ${RELEASE_URL}
+          - Merging this PR into \`main\` automatically triggers Cloudflare Workers Builds to redeploy your Worker.
+          - Your Cloudflare secrets (\`ADMIN_TOKEN\`, \`ADMIN_SECRET\`) and gitignored \`wrangler.local.jsonc\` are untouched.
+          EOF
+          )"
+          fi
