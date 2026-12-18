@@ -3,15 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>mshare — Share your HTML, fast &amp; privately</title>
+    <title>
+      mshare — Private links for every report, prototype &amp; web app your agent builds
+    </title>
     <meta
       name="description"
-      content="Send a prototype to a client, show a preview to your team, or share a private HTML report — free, auto-expiring, with one-click token links or a separate password gate on your own domain."
+      content="Private links for every report, prototype & web app your agent builds. Open-source, self-hosted static sharing on your own Cloudflare account. $0/month."
     />
-    <meta property="og:title" content="mshare — Share your HTML, fast &amp; privately" />
+    <meta
+      property="og:title"
+      content="mshare — Private links for every report, prototype & web app your agent builds"
+    />
     <meta
       property="og:description"
-      content="Turn any local HTML file or folder into a private, auto-expiring link — one-click token link by default, or separate password gate with --mode password. Free to self-host with AI in 3 minutes."
+      content="Open-source, self-hosted static sharing on your own Cloudflare account. Token links, password gates, auto-expiry — $0/month."
     />
     <meta
       property="og:image"
@@ -27,10 +32,13 @@
       title="LLM-friendly documentation"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="mshare — Share your HTML, fast &amp; privately" />
+    <meta
+      name="twitter:title"
+      content="mshare — Private links for every report, prototype & web app your agent builds"
+    />
     <meta
       name="twitter:description"
-      content="Turn any local HTML file or folder into a private, auto-expiring link — one-click token link by default, or separate password gate with --mode password. Free to self-host with AI in 3 minutes."
+      content="Open-source, self-hosted static sharing on your own Cloudflare account."
     />
     <meta
       name="twitter:image"
@@ -50,11 +58,19 @@
         document.documentElement.setAttribute("data-theme", saved || (dark ? "dark" : "light"));
       })();
     </script>
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="preload" href="./fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href="./fonts/geist-mono-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./styles.css?v=2" />
   </head>
   <body>
     <header class="site-header">
-      <div class="header-inner">
+      <div class="header-full">
         <a class="brand" href="#top">
           <img
             src="https://raw.githubusercontent.com/minorcell/mshare/main/assets/logo.png"
@@ -64,473 +80,365 @@
           <span class="ver-pill">v0.3.7</span>
         </a>
 
-        <nav class="nav-links" aria-label="Primary">
-          <a href="#scenarios" data-i18n="nav_scenarios">Use cases</a>
-          <a href="#steps" data-i18n="nav_steps">How it works</a>
-          <a href="#why" data-i18n="nav_why">Why it's easy</a>
-          <a href="#start" data-i18n="nav_start">Get started</a>
-          <a href="#faq" data-i18n="nav_faq">FAQ</a>
-        </nav>
-
-        <div class="header-actions">
-          <button class="btn btn-sm btn-ghost" id="langBtn" type="button">中文</button>
-          <button class="btn btn-sm btn-ghost" id="themeBtn" type="button">Dark</button>
+        <div class="header-right">
+          <button class="tool-btn" id="langBtn" type="button" data-i18n="lang_toggle">中文</button>
+          <button
+            class="tool-btn icon-only"
+            id="themeBtn"
+            type="button"
+            aria-label="Toggle color theme"
+            title="Toggle color theme"
+          >
+            <svg
+              id="themeIcon"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            ></svg>
+          </button>
           <a
-            class="btn btn-sm btn-primary"
+            class="gh-btn"
             href="https://github.com/minorcell/mshare"
             target="_blank"
             rel="noopener noreferrer"
           >
-            GitHub
+            <!-- GitHub (simple-icons/github) -->
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+              />
+            </svg>
+            <span>GitHub</span>
           </a>
         </div>
       </div>
     </header>
 
     <main id="top">
-      <!-- HERO + EVERYDAY INTERACTIVE DEMO -->
-      <section class="hero-band">
-        <div class="wrap hero">
-          <div class="eyebrow" data-i18n="eyebrow">
-            Free &amp; open source · No servers to manage · Works with Cursor &amp; Claude Code
+      <!-- HERO + 16-AGENT OFFICIAL LOGO MARQUEE -->
+      <section class="hero">
+        <div class="wrap">
+          <div class="hero-inner">
+            <h1 class="hero-h1">
+              <span class="hero-line" data-i18n="hero_l1">Private links for every</span>
+              <span class="hero-line hero-highlight" data-i18n="hero_l2">
+                report, prototype &amp; web app
+              </span>
+              <span class="hero-line" data-i18n="hero_l3">your agent builds.</span>
+            </h1>
+            <p class="hero-sub" data-i18n="hero_sub">
+              Open-source. Self-hosted on your Cloudflare. $0/month.
+            </p>
+
+            <div class="hero-cta-row">
+              <button type="button" class="btn btn-primary btn-swap" id="heroCopyBtn">
+                <span class="label-idle" data-i18n="hero_cta_primary">Copy Agent Prompt</span>
+                <span class="label-done" data-i18n="hero_cta_copied" aria-hidden="true">
+                  Copied ✓
+                </span>
+              </button>
+              <a class="btn btn-secondary" href="#deploy" data-i18n="hero_cta_secondary">
+                Deploy to Cloudflare
+              </a>
+            </div>
           </div>
 
-          <h1 data-i18n="hero_h1">
-            Share your HTML reports, prototypes, and previews — fast and privately.
-          </h1>
+          <div class="marquee-section">
+            <div class="marquee-head">
+              <span data-i18n="agents_label">WORKS WITH EVERY CODING AGENT</span>
+            </div>
+            <div class="marquee-viewport">
+              <div class="marquee-track" id="agentMarquee"></div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-          <p class="hero-sub" data-i18n="hero_sub">
-            Send a prototype to a client, show a preview to your team, or share a private report —
-            without zipping broken files, setting up hosting projects, or paying monthly fees. Links
-            expire automatically.
-          </p>
+      <!-- UNIFIED SINGLE-SCREEN TABBED SHOWCASE (MODES + CAPABILITIES) -->
+      <section class="section section-subtle" id="showcase">
+        <div class="wrap">
+          <div class="kicker" data-i18n="sc_kicker">HOW IT WORKS</div>
+          <h2 class="section-h2" data-i18n="sc_h2">Full control over every link.</h2>
 
-          <div class="hero-cta">
-            <a class="btn btn-lg btn-primary" href="#start" data-i18n="cta_start">
-              Deploy to Cloudflare
-            </a>
-            <a
-              class="btn btn-lg"
-              href="https://github.com/minorcell/mshare"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-i18n="cta_github"
+          <div class="showcase-grid">
+            <div
+              class="sc-nav"
+              id="scNav"
+              role="tablist"
+              aria-label="mshare modes and capabilities"
             >
-              View on GitHub
-            </a>
-          </div>
-
-          <!-- Interactive Scenario Stage -->
-          <div class="stage-wrap">
-            <div class="stage-controls">
-              <div
-                class="segmented"
-                id="scenarioTabs"
-                role="tablist"
-                aria-label="Choose a scenario"
+              <button
+                type="button"
+                class="sc-nav-btn active"
+                role="tab"
+                aria-selected="true"
+                data-tab="token"
               >
-                <button type="button" class="active" data-scenario="prototype" data-i18n="sc_proto">
-                  Show a prototype
-                </button>
-                <button type="button" data-scenario="client" data-i18n="sc_client">
-                  Send a client demo
-                </button>
-                <button type="button" data-scenario="report" data-i18n="sc_report">
-                  Share a private report
-                </button>
-              </div>
-
-              <div class="segmented" id="visitorTabs" role="tablist" aria-label="What visitors see">
-                <button type="button" class="active" data-state="locked" data-i18n="st_locked">
-                  1. Locked
-                </button>
-                <button type="button" data-state="gate" data-i18n="st_gate">2. Unlock</button>
-                <button type="button" data-state="open" data-i18n="st_open">3. Live page</button>
-              </div>
+                <span class="sc-num">01</span>
+                <span data-i18n="t1_nav">Token Link</span>
+              </button>
+              <button
+                type="button"
+                class="sc-nav-btn"
+                role="tab"
+                aria-selected="false"
+                data-tab="password"
+              >
+                <span class="sc-num">02</span>
+                <span data-i18n="t2_nav">Password Gate</span>
+              </button>
+              <button
+                type="button"
+                class="sc-nav-btn"
+                role="tab"
+                aria-selected="false"
+                data-tab="public"
+              >
+                <span class="sc-num">03</span>
+                <span data-i18n="t3_nav">Public &amp; Indexable</span>
+              </button>
+              <button
+                type="button"
+                class="sc-nav-btn"
+                role="tab"
+                aria-selected="false"
+                data-tab="revoke"
+              >
+                <span class="sc-num">04</span>
+                <span data-i18n="t4_nav">Revoke &amp; Cleanup</span>
+              </button>
+              <button
+                type="button"
+                class="sc-nav-btn"
+                role="tab"
+                aria-selected="false"
+                data-tab="cloudflare"
+              >
+                <span class="sc-num">05</span>
+                <span data-i18n="t5_nav">Your Cloudflare</span>
+              </button>
             </div>
 
-            <div class="stage-grid">
-              <!-- Left: What you do -->
-              <div class="window-card terminal-card">
-                <div class="window-bar">
-                  <span data-i18n="stage_left_title">You share a file or folder</span>
-                  <button class="copy-mini" id="copyStageCmd" type="button" data-i18n="btn_copy">
+            <div class="sc-stage" id="scStage" role="tabpanel"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WIDE COMPARISON TABLE -->
+      <section class="section" id="compare">
+        <div class="wrap">
+          <div class="kicker" data-i18n="cmp_kicker">COMPARE</div>
+          <h2 class="section-h2" data-i18n="cmp_h2">Why teams self-host with mshare.</h2>
+
+          <div class="compare-wrap">
+            <table class="compare-table" aria-label="Comparison with other sharing methods">
+              <thead>
+                <tr>
+                  <th data-i18n="cmp_h_feature">Dimension</th>
+                  <th data-i18n="cmp_h_zip">Zip / Chat file</th>
+                  <th data-i18n="cmp_h_saas">Hosted SaaS</th>
+                  <th data-i18n="cmp_h_mshare">mshare (Self-hosted)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-i18n="cmp_r1_f">Data ownership</td>
+                  <td data-i18n="cmp_r1_z">Duplicated in chat history</td>
+                  <td data-i18n="cmp_r1_s">Third-party servers</td>
+                  <td data-i18n="cmp_r1_m">Your own Cloudflare R2 &amp; KV</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp_r2_f">Relative CSS / JS / SPAs</td>
+                  <td data-i18n="cmp_r2_z">Often broken locally</td>
+                  <td data-i18n="cmp_r2_s">Works</td>
+                  <td data-i18n="cmp_r2_m">Atomic multi-file revisions</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp_r3_f">Private access &amp; revocation</td>
+                  <td data-i18n="cmp_r3_z">Cannot revoke once sent</td>
+                  <td data-i18n="cmp_r3_s">Varies / paid tiers</td>
+                  <td data-i18n="cmp_r3_m">Token link, password gate, instant 410</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp_r4_f">Cleanup &amp; expiry</td>
+                  <td data-i18n="cmp_r4_z">Manual</td>
+                  <td data-i18n="cmp_r4_s">Fixed short window or paid</td>
+                  <td data-i18n="cmp_r4_m">Custom TTL + daily R2 sweep</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp_r5_f">Recurring cost</td>
+                  <td data-i18n="cmp_r5_z">$0</td>
+                  <td data-i18n="cmp_r5_s">Seat / usage subscriptions</td>
+                  <td data-i18n="cmp_r5_m">$0 on Cloudflare free tier</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- WIDE SELF-HOST 2-COLUMN SPLIT -->
+      <section class="section section-subtle" id="deploy">
+        <div class="wrap">
+          <div class="kicker" data-i18n="dep_kicker">SELF-HOST</div>
+          <h2 class="section-h2" data-i18n="dep_h2">Self-host in 3 minutes.</h2>
+
+          <div class="deploy-split">
+            <div class="deploy-col">
+              <div>
+                <h3 data-i18n="dep_left_title">1-Click Browser Deploy + CLI</h3>
+                <p data-i18n="dep_left_desc">
+                  Auto-provisions SHARES_KV and ASSETS_R2 in your Cloudflare — no git clone.
+                </p>
+              </div>
+              <a
+                class="cf-deploy-link"
+                href="https://deploy.workers.cloudflare.com/?url=https://github.com/minorcell/mshare"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img
+                  src="https://deploy.workers.cloudflare.com/button"
+                  alt="Deploy to Cloudflare"
+                  height="36"
+                />
+              </a>
+              <div class="snippet">
+                <div class="snippet-bar">
+                  <span>CLI</span>
+                  <button
+                    type="button"
+                    class="copy-mini"
+                    data-copy-id="codeCli"
+                    data-i18n="btn_copy"
+                  >
                     Copy
                   </button>
                 </div>
-                <div class="terminal-body">
-                  <div>
-                    <div class="cmd-line">
-                      <span class="cmd-prompt">$</span><span id="stageCmd"></span>
-                    </div>
-                    <div class="term-out" id="stageOut"></div>
-                  </div>
-                  <div class="term-footer">
-                    <span id="stageCaption"></span>
-                    <span data-i18n="stage_left_foot">Ready in seconds</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Right: What your recipient sees -->
-              <div class="window-card browser-card">
-                <div class="window-bar">
-                  <div class="url-bar" id="stageUrlBar"></div>
-                  <span class="ver-pill" id="stageModePill">token (default)</span>
-                </div>
-                <div class="browser-body" id="stageBrowserBody"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- EVERYDAY USE CASES -->
-      <section class="section" id="scenarios">
-        <div class="wrap">
-          <div class="section-head">
-            <div class="section-kicker" data-i18n="uc_kicker">When you'll use it</div>
-            <h2 data-i18n="uc_h2">Skip zip files and messy throwaway hosting projects.</h2>
-            <p data-i18n="uc_p">
-              Whenever you have a local webpage or build that just needs a few pairs of eyes for a
-              few days.
-            </p>
-          </div>
-
-          <div class="grid-2">
-            <article class="feature-card">
-              <span class="card-label" data-i18n="uc_1_l">AI &amp; Design Prototypes</span>
-              <h3 data-i18n="uc_1_t">Share what you just built in Cursor or Claude</h3>
-              <p data-i18n="uc_1_p">
-                Generated an interactive mockup or landing page locally? Turn it into a real link
-                your teammates can click on their phone or laptop right away.
-              </p>
-            </article>
-
-            <article class="feature-card">
-              <span class="card-label" data-i18n="uc_2_l">Client Reviews</span>
-              <h3 data-i18n="uc_2_t">Send work-in-progress demos with a separate password</h3>
-              <p data-i18n="uc_2_p">
-                Share a pitch deck or site preview under your own brand domain. Add
-                <code>--mode password</code> so even a forwarded link still requires the passcode,
-                and let it expire automatically next week.
-              </p>
-            </article>
-
-            <article class="feature-card">
-              <span class="card-label" data-i18n="uc_3_l">Private Reports &amp; Docs</span>
-              <h3 data-i18n="uc_3_t">Send HTML reports without public leaks</h3>
-              <p data-i18n="uc_3_p">
-                Exported an interactive data report, audit, or internal guide as HTML? Keep it off
-                Google and out of third-party file-sharing sites.
-              </p>
-            </article>
-
-            <article class="feature-card">
-              <span class="card-label" data-i18n="uc_4_l">Team Previews</span>
-              <h3 data-i18n="uc_4_t">Stop leaving dozens of forgotten demo sites behind</h3>
-              <p data-i18n="uc_4_p">
-                No need to create a new project for every temporary preview. Everything lives neatly
-                in one place and cleans itself up when the timer runs out.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- HOW IT WORKS IN 3 SIMPLE STEPS -->
-      <section class="section section-alt" id="steps">
-        <div class="wrap">
-          <div class="section-head">
-            <div class="section-kicker" data-i18n="st_kicker">How it works</div>
-            <h2 data-i18n="st_h2">Three steps. No server knowledge needed.</h2>
-            <p data-i18n="st_p">Set it up once in 3 minutes, then share pages whenever you need.</p>
-          </div>
-
-          <div class="grid-3">
-            <article class="feature-card">
-              <span class="card-label">Step 01</span>
-              <h3 data-i18n="s1_t">Deploy once in one click</h3>
-              <p data-i18n="s1_p">
-                Click Deploy to Cloudflare in your browser — or paste one prompt into Cursor or
-                Claude Code. KV, R2, and secrets are set up in your own free Cloudflare account.
-              </p>
-              <div class="code-snippet" data-i18n="s1_c">1-click browser deploy · no git clone</div>
-            </article>
-
-            <article class="feature-card">
-              <span class="card-label">Step 02</span>
-              <h3 data-i18n="s2_t">Share a file or folder</h3>
-              <p data-i18n="s2_p">
-                Run one short command — or ask your AI assistant to share the folder. You get a
-                private one-click token link right away, or add <code>--mode password</code> for a
-                separate passcode gate.
-              </p>
-              <div class="code-snippet">mshare deploy ./dist --slug demo</div>
-            </article>
-
-            <article class="feature-card">
-              <span class="card-label">Step 03</span>
-              <h3 data-i18n="s3_t">Forget about cleanup</h3>
-              <p data-i18n="s3_p">
-                Every link expires in 7 days by default. Need to extend it, rotate the token or
-                password, or turn it off early? One click in your web dashboard.
-              </p>
-              <div class="code-snippet" data-i18n="s3_c">Auto-expires · revoke anytime</div>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- WHY IT'S STRESS-FREE -->
-      <section class="section" id="why">
-        <div class="wrap">
-          <div class="section-head">
-            <div class="section-kicker" data-i18n="sf_kicker">Peace of mind</div>
-            <h2 data-i18n="sf_h2">Private, tidy, and completely yours by default.</h2>
-            <p data-i18n="sf_p">
-              You shouldn't have to worry about private drafts showing up on Google or sitting on a
-              stranger's server forever.
-            </p>
-          </div>
-
-          <div class="grid-2">
-            <article class="feature-card">
-              <span class="card-label" data-i18n="sf_1_l">Private by default</span>
-              <h3 data-i18n="sf_1_t">Token links by default, or separate password gates</h3>
-              <p data-i18n="sf_1_p">
-                By default, shares use a one-click <code>?token=</code> link (stripped via 302 on
-                unlock, though forwarding the original URL grants access). Need the URL and secret
-                separated? Add <code>--mode password</code>. Either way, unauthenticated pages,
-                images, and scripts return 401 and search engines are blocked.
-              </p>
-            </article>
-
-            <article class="feature-card">
-              <span class="card-label" data-i18n="sf_2_l">Self-cleaning</span>
-              <h3 data-i18n="sf_2_t">Links expire in 7 days and clean up old files</h3>
-              <p data-i18n="sf_2_p">
-                Temporary previews stop working automatically when time is up, and old files are
-                swept away in the background so nothing piles up.
-              </p>
-            </article>
-
-            <article class="feature-card">
-              <span class="card-label" data-i18n="sf_3_l">100% yours · $0/month</span>
-              <h3 data-i18n="sf_3_t">Runs inside your own free Cloudflare account</h3>
-              <p data-i18n="sf_3_p">
-                Your files never touch our servers. Personal and small-team sharing fits comfortably
-                inside Cloudflare's free tier with no monthly bill.
-              </p>
-            </article>
-
-            <article class="feature-card">
-              <span class="card-label" data-i18n="sf_4_l">Simple web dashboard</span>
-              <h3 data-i18n="sf_4_t">Manage everything with clicks or commands</h3>
-              <p data-i18n="sf_4_p">
-                Prefer a visual UI? Open your private dashboard to copy links, extend expiry, rotate
-                tokens or passwords, or turn off any share in one click.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- GET STARTED -->
-      <section class="section section-alt" id="start">
-        <div class="wrap">
-          <div class="section-head">
-            <div class="section-kicker" data-i18n="dep_kicker">Get started</div>
-            <h2 data-i18n="dep_h2">Deploy your private gateway in minutes.</h2>
-            <p data-i18n="dep_p">
-              Deploy straight from your browser with one click — no git clone needed. You can also
-              let an AI coding agent set up a custom domain, or deploy manually.
-            </p>
-          </div>
-
-          <div class="deploy-box">
-            <div class="deploy-head">
-              <div class="segmented" id="deployTabs" role="tablist">
-                <button
-                  type="button"
-                  class="active"
-                  data-deploy="cloudflare"
-                  data-i18n="dep_tab_cf"
-                >
-                  1-Click Cloudflare (Fastest)
-                </button>
-                <button type="button" data-deploy="ai" data-i18n="dep_tab_ai">
-                  Let AI set it up
-                </button>
-                <button type="button" data-deploy="manual" data-i18n="dep_tab_manual">
-                  Manual setup
-                </button>
-              </div>
-              <button
-                class="btn btn-sm btn-primary"
-                id="copyDeployBtn"
-                type="button"
-                data-i18n="btn_copy_deploy"
-              >
-                Copy CLI login
-              </button>
-            </div>
-
-            <div class="deploy-body">
-              <div id="deploy-cloudflare">
-                <p class="deploy-note" data-i18n="dep_cf_note">
-                  Automatically provisions <code>SHARES_KV</code> and <code>ASSETS_R2</code> in your
-                  own Cloudflare account and prompts for <code>ADMIN_TOKEN</code> and
-                  <code>ADMIN_SECRET</code>.
-                </p>
-                <div class="cf-deploy-row">
-                  <a
-                    class="cf-deploy-link"
-                    href="https://deploy.workers.cloudflare.com/?url=https://github.com/minorcell/mshare"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <img
-                      src="https://deploy.workers.cloudflare.com/button"
-                      alt="Deploy to Cloudflare"
-                    />
-                  </a>
-                  <span class="cf-deploy-hint" data-i18n="dep_cf_hint">
-                    After deploy, open your Worker URL for the Admin Portal or sign in with the CLI:
-                  </span>
-                </div>
-                <pre class="prompt-pre" id="cfCliText">
+                <pre id="codeCli">
 npm install -g @minorcell/mshare
 mshare login --url https://&lt;your-worker&gt;.workers.dev --token &lt;ADMIN_TOKEN&gt;</pre>
               </div>
+            </div>
 
-              <div id="deploy-ai" class="hidden">
-                <p class="deploy-note" data-i18n="dep_ai_note">
-                  Copy and paste this into Cursor, Claude Code, Codex, or Antigravity. It will guide
-                  you step by step and set everything up in your own free Cloudflare account.
+            <div class="deploy-col">
+              <div>
+                <h3 data-i18n="dep_right_title">Or let your AI Agent set it up</h3>
+                <p data-i18n="dep_right_desc">
+                  Install the skill once so your agent deploys and shares on command.
                 </p>
-                <pre class="prompt-pre" id="aiPromptText">
-Please read https://minorcell.dev/skills.md to install the `mshare` skill first,
-then follow its self-hosting steps to deploy minorcell/mshare to my own Cloudflare account and verify the local mshare CLI login.</pre>
               </div>
-
-              <div id="deploy-manual" class="hidden">
-                <p class="deploy-note" data-i18n="dep_manual_note">
-                  Requires Node.js 20+ and a free Cloudflare account signed in with
-                  <code>wrangler login</code>.
-                </p>
-                <pre class="prompt-pre" id="manualCmdText">
-git clone https://github.com/minorcell/mshare.git &amp;&amp; cd mshare
-pnpm install
-wrangler secret put ADMIN_TOKEN
-wrangler secret put ADMIN_SECRET
-pnpm deploy:worker</pre>
+              <div class="snippet">
+                <div class="snippet-bar">
+                  <span>SKILL</span>
+                  <button
+                    type="button"
+                    class="copy-mini"
+                    data-copy-id="codeSkill"
+                    data-i18n="btn_copy"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <pre id="codeSkill">npx skills add minorcell/skills --skill mshare</pre>
               </div>
-
-              <div class="deploy-actions">
-                <span data-i18n="dep_foot">
-                  Need a separate password gate? Add <code>--mode password</code>. Want a public
-                  link? Add <code>--public</code>.
-                </span>
-                <a
-                  href="https://minorcell.dev/skills/mshare"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-i18n="dep_skill_link"
-                >
-                  Read setup guide →
-                </a>
+              <div class="snippet">
+                <div class="snippet-bar">
+                  <span>PROMPT</span>
+                  <button
+                    type="button"
+                    class="copy-mini"
+                    data-copy-id="codePrompt"
+                    data-i18n="btn_copy"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <pre id="codePrompt">
+Please read https://minorcell.dev/skills.md to install the `mshare` skill first, then deploy minorcell/mshare to my own Cloudflare account and verify the local mshare CLI login.</pre>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- SIMPLE FAQ -->
-      <section class="section" id="faq">
+      <!-- WIDE 2-COLUMN FAQ -->
+      <section class="section section-compact" id="faq">
         <div class="wrap">
-          <div class="section-head">
-            <div class="section-kicker">FAQ</div>
-            <h2 data-i18n="faq_h2">Quick answers.</h2>
-          </div>
+          <div class="kicker" data-i18n="faq_kicker">FAQ</div>
+          <h2 class="section-h2" data-i18n="faq_h2">Questions</h2>
 
-          <div class="faq-list" id="faqList">
-            <div class="faq-item open">
-              <button class="faq-q" type="button">
-                <span data-i18n="faq_1_q">Do I need to know how to manage servers?</span>
-                <span class="plus">−</span>
-              </button>
-              <div class="faq-a" data-i18n="faq_1_a">
-                No. There is no server to rent or maintain. If you use Cursor or Claude Code, you
-                just paste one prompt and it sets everything up on your free Cloudflare account in
-                about 3 minutes.
-              </div>
-            </div>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary data-i18n="faq_q1">Does it actually cost $0/month on Cloudflare?</summary>
+              <p data-i18n="faq_a1">
+                Yes for personal and small-team sharing — fits comfortably inside Cloudflare's free
+                Workers, KV, and 10 GB R2 tier with zero egress fees.
+              </p>
+            </details>
 
-            <div class="faq-item">
-              <button class="faq-q" type="button">
-                <span data-i18n="faq_2_q">Does it cost anything to run?</span>
-                <span class="plus">+</span>
-              </button>
-              <div class="faq-a" data-i18n="faq_2_a">
-                mshare is free and open source (MIT). For normal personal and small-team sharing, it
-                runs comfortably within Cloudflare's free tier ($0/month).
-              </div>
-            </div>
+            <details class="faq-item">
+              <summary data-i18n="faq_q2">Token mode vs. --mode password?</summary>
+              <p data-i18n="faq_a2">
+                Token mode opens in one click via ?token= and strips the query into an HttpOnly
+                cookie. --mode password disables ?token= completely so visitors must enter the
+                passcode.
+              </p>
+            </details>
 
-            <div class="faq-item">
-              <button class="faq-q" type="button">
-                <span data-i18n="faq_3_q">Can Google or strangers find my private links?</span>
-                <span class="plus">+</span>
-              </button>
-              <div class="faq-a" data-i18n="faq_3_a">
-                No. Every share defaults to <code>--mode token</code> (a one-click secret link) and
-                is marked <code>noindex, nofollow</code>. Bare URLs, images, and scripts all return
-                401 without a valid session, and <code>?token=</code> is stripped via 302 on unlock
-                so screenshots stay safe. Note that forwarding the original <code>?token=</code> URL
-                still grants access — if you want the URL and secret kept separate, deploy with
-                <code>--mode password</code>.
-              </div>
-            </div>
+            <details class="faq-item">
+              <summary data-i18n="faq_q3">
+                Why self-host instead of a third-party hosting site?
+              </summary>
+              <p data-i18n="faq_a3">
+                Internal reports, unreleased prototypes, and client drafts stay inside your own
+                Cloudflare account under your own domain.
+              </p>
+            </details>
 
-            <div class="faq-item">
-              <button class="faq-q" type="button">
-                <span data-i18n="faq_4_q">What if I want to turn off a link right away?</span>
-                <span class="plus">+</span>
-              </button>
-              <div class="faq-a" data-i18n="faq_4_a">
-                Click "Revoke" in your web dashboard (or run
-                <code>mshare revoke &lt;name&gt;</code>) and the link stops working. You can also
-                rotate the token or password, or extend the expiry anytime.
-              </div>
-            </div>
-          </div>
+            <details class="faq-item">
+              <summary data-i18n="faq_q4">
+                Can I hide mshare branding for client deliveries?
+              </summary>
+              <p data-i18n="faq_a4">
+                Yes. Published HTML is never modified, and HIDE_BRANDING="true" removes all mshare
+                branding from unlock, 410/404, and gateway pages.
+              </p>
+            </details>
 
-          <!-- Low-key engineering bar for technical readers -->
-          <div class="eng-strip">
-            <span data-i18n="eng_note">
-              For engineers: MIT open source · Cloudflare Workers + R2 + KV · optional separate
-              <code>ADMIN_HOST</code> · 203 tests (100% coverage) + real Miniflare E2E.
-            </span>
-            <a
-              href="https://github.com/minorcell/mshare"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-i18n="eng_link"
-            >
-              Read architecture on GitHub →
-            </a>
+            <details class="faq-item">
+              <summary data-i18n="faq_q5">
+                Can I isolate the Admin Portal onto a separate domain?
+              </summary>
+              <p data-i18n="faq_a5">
+                Yes. Configure ADMIN_HOST and SHARE_ORIGIN so the Admin Portal and /api/* are
+                completely unreachable from your share domain.
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="faq_q6">How does an AI agent use mshare?</summary>
+              <p data-i18n="faq_a6">
+                Install via `npx skills add minorcell/skills --skill mshare` or read
+                https://share.minorcell.dev/mshare/llms.txt.
+              </p>
+            </details>
           </div>
         </div>
       </section>
     </main>
 
     <footer class="site-footer">
-      <div class="wrap footer-inner">
-        <div>
-          <strong>mshare</strong> ·
-          <span data-i18n="foot_note">MIT Open Source · This page itself is hosted on mshare.</span>
-        </div>
+      <div class="footer-full">
+        <span data-i18n="foot_proof">
+          Open-source private static sharing · Hosted on mshare itself.
+        </span>
         <div class="footer-links">
           <a href="https://github.com/minorcell/mshare" target="_blank" rel="noopener noreferrer">
             GitHub
@@ -542,18 +450,37 @@ pnpm deploy:worker</pre>
           >
             npm
           </a>
-          <a href="https://minorcell.dev/projects/mshare" target="_blank" rel="noopener noreferrer">
-            Project Page
-          </a>
-          <a href="https://minorcell.dev/skills/mshare" target="_blank" rel="noopener noreferrer">
+          <a href="./llms.txt">llms.txt</a>
+          <a
+            href="https://minorcell.dev/skills/mshare"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="foot_skill"
+          >
             Agent Skill
           </a>
-          <a href="./llms.txt">llms.txt</a>
+          <a
+            href="https://github.com/minorcell/mshare/blob/main/CONTRIBUTING.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="foot_contrib"
+          >
+            Contributing
+          </a>
+          <a
+            href="https://github.com/minorcell/mshare/blob/main/LICENSE"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="foot_license"
+          >
+            MIT License
+          </a>
         </div>
       </div>
     </footer>
 
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script defer src="./app.js"></script>
+    <script src="./agents.js?v=2"></script>
+    <script src="./i18n.js?v=2"></script>
+    <script src="./app.js?v=2"></script>
   </body>
 </html>

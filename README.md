@@ -26,7 +26,7 @@
 <p align="center">
   English &nbsp;·&nbsp;
   <a href="./README.zh-CN.md">中文</a> &nbsp;·&nbsp;
-  <a href="https://share.minorcell.dev/mshare/">Live Demo</a> &nbsp;·&nbsp;
+  <a href="https://share.minorcell.dev/mshare/">Official Website</a> &nbsp;·&nbsp;
   <a href="#self-hosting-in-3-minutes">Self-Hosting Guide</a> &nbsp;·&nbsp;
   <a href="https://share.minorcell.dev/mshare/llms.txt">llms.txt</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
@@ -202,7 +202,7 @@ Open your admin host (`https://admin.share.example.com/` when `ADMIN_HOST` is se
 
 ## Links
 
-- Live Demo & Landing Page: [share.minorcell.dev/mshare](https://share.minorcell.dev/mshare/) (hosted on `mshare` itself)
+- Official Website: [share.minorcell.dev/mshare](https://share.minorcell.dev/mshare/) (hosted on `mshare` itself)
 - LLM / Agent Brief: [share.minorcell.dev/mshare/llms.txt](https://share.minorcell.dev/mshare/llms.txt)
 - Agent Skills: [minorcell.dev/skills/mshare](https://minorcell.dev/skills/mshare)
 - Project Notes: [minorcell.dev/projects/mshare](https://minorcell.dev/projects/mshare)

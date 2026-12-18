@@ -26,7 +26,7 @@
 <p align="center">
   <a href="./README.md">English</a> &nbsp;·&nbsp;
   中文 &nbsp;·&nbsp;
-  <a href="https://share.minorcell.dev/mshare/">在线体验页</a> &nbsp;·&nbsp;
+  <a href="https://share.minorcell.dev/mshare/">官方网站</a> &nbsp;·&nbsp;
   <a href="#3-分钟自部署">自部署指南</a> &nbsp;·&nbsp;
   <a href="https://share.minorcell.dev/mshare/llms.txt">llms.txt</a> &nbsp;·&nbsp;
   <a href="https://minorcell.dev/skills/mshare">Agent Skill</a>
@@ -202,7 +202,7 @@ mshare prune --dry-run                                         # 预览并批量
 
 ## 延伸阅读
 
-- 在线体验页（本身即托管在 `mshare` 上）：[share.minorcell.dev/mshare](https://share.minorcell.dev/mshare/)
+- 官方网站（本身即托管在 `mshare` 上）：[share.minorcell.dev/mshare](https://share.minorcell.dev/mshare/)
 - 给 LLM / Coding Agent 的能力索引：[share.minorcell.dev/mshare/llms.txt](https://share.minorcell.dev/mshare/llms.txt)
 - Agent Skill 文档：[minorcell.dev/skills/mshare](https://minorcell.dev/skills/mshare)
 - 项目主页与设计取舍：[minorcell.dev/projects/mshare](https://minorcell.dev/projects/mshare)
