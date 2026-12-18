@@ -208,6 +208,7 @@
       rotatingToken: false,
       deletingShare: false,
       draft: {
+        description: "",
         mode: "token",
         ttl: "keep",
         spa: false,
@@ -220,6 +221,8 @@
       uploadFiles: [],
       uploadMappedHtml: "",
       uploadSlug: "",
+      uploadDescription: "",
+      uploadPresetSlug: "",
       uploadMode: "token",
       uploadTtl: "7d",
       uploadSpa: false,
@@ -279,7 +282,13 @@
         return this.items.filter(function (it) {
           const st = getStatus(it);
           if (filter !== "all" && st !== filter) return false;
-          return !query || it.slug.toLowerCase().includes(query);
+          if (!query) return true;
+          return (
+            it.slug.toLowerCase().includes(query) ||
+            String(it.description || "")
+              .toLowerCase()
+              .includes(query)
+          );
         });
       },
 
@@ -297,6 +306,7 @@
         if (!it) return false;
         const effectiveIndexable = this.draft.mode === "public" ? this.draft.indexable : false;
         return (
+          this.draft.description !== (it.description || "") ||
           this.draft.mode !== it.mode ||
           this.draft.ttl !== "keep" ||
           this.draft.spa !== Boolean(it.spa) ||
@@ -552,6 +562,7 @@
         const target = item || this.selectedItem;
         if (!target) return;
         this.draft = {
+          description: target.description || "",
           mode: target.mode,
           ttl: "keep",
           spa: Boolean(target.spa),
@@ -578,6 +589,7 @@
         if (!item || !this.isPolicyDirty || this.savingPolicy) return;
         this.savingPolicy = true;
         const payload = {
+          description: this.draft.description,
           mode: this.draft.mode,
           spa: Boolean(this.draft.spa),
           indexable: this.draft.mode === "public" ? Boolean(this.draft.indexable) : false,
@@ -655,11 +667,19 @@
         this.dragActive = false;
         this.uploadFiles = [];
         this.uploadMappedHtml = "";
-        this.uploadSlug = presetSlug || "";
-        this.uploadMode = "token";
+        const targetSlug = presetSlug || "";
+        const existing = targetSlug
+          ? this.items.find(function (it) {
+              return it.slug === targetSlug;
+            })
+          : null;
+        this.uploadSlug = targetSlug;
+        this.uploadPresetSlug = targetSlug;
+        this.uploadDescription = existing ? existing.description || "" : "";
+        this.uploadMode = existing ? existing.mode : "token";
         this.uploadTtl = "7d";
-        this.uploadSpa = false;
-        this.uploadIndexable = false;
+        this.uploadSpa = existing ? Boolean(existing.spa) : false;
+        this.uploadIndexable = existing ? Boolean(existing.indexable) : false;
         this.uploading = false;
         this.uploadPhase = "";
         this.uploadCompleted = 0;
@@ -754,9 +774,12 @@
 
         const self = this;
         try {
+          const shouldSendDescription =
+            this.uploadDescription.trim().length > 0 || Boolean(this.uploadPresetSlug);
           const created = await api.publishShare({
             slug: slug,
             files: this.uploadFiles,
+            description: shouldSendDescription ? this.uploadDescription : undefined,
             mode: this.uploadMode,
             ttl: this.uploadTtl,
             spa: this.uploadSpa,

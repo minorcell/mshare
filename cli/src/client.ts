@@ -5,6 +5,7 @@ import type { LocalAssetFile } from "./files.ts";
 
 export interface CommitOptions {
   rev: string;
+  description?: string;
   mode?: ShareMode;
   ttl?: string;
   spa?: boolean;
@@ -14,6 +15,7 @@ export interface CommitOptions {
 }
 
 export interface UpdateOptions {
+  description?: string;
   mode?: ShareMode;
   ttl?: string;
   enabled?: boolean;

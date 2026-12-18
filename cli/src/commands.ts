@@ -24,11 +24,11 @@ Commands:
   whoami [--json]                                     Show active gateway and auth status
   logout                                              Remove local gateway config
   deploy <path> --slug <name> [options]               Publish a directory or single HTML file
-    --mode token|password|public  --public  --indexable  --no-indexable  --ttl 7d  --spa  --token <t>  --rotate-token  --json
+    --description <text> (--desc)  --mode token|password|public  --public  --indexable  --no-indexable  --ttl 7d  --spa  --token <t>  --rotate-token  --json
   list [--status active|expired|disabled] [--json]    List all shares
   info <slug> [--json]                                Inspect a share's details and token
-  update <slug> [options]                             Update mode, TTL, token, or re-enable
-    --mode <m>  --ttl <t>  --token <t>  --rotate-token  --enable  --spa  --indexable  --no-indexable  --json
+  update <slug> [options]                             Update description, mode, TTL, token, or re-enable
+    --description <text> (--desc)  --mode <m>  --ttl <t>  --token <t>  --rotate-token  --enable  --spa  --indexable  --no-indexable  --json
   rotate <slug> | --all [--json]                      Rotate token for one or all active shares
   revoke <slug>                                       Revoke a share immediately (returns 410)
   delete <slug>                                       Delete KV metadata and R2 files permanently
@@ -67,6 +67,15 @@ export function parseCliArgs(argv: string[]): {
 function getStringFlag(flags: Record<string, string | boolean>, key: string): string | undefined {
   const v = flags[key];
   return typeof v === "string" ? v : undefined;
+}
+
+function getDescriptionFlag(flags: Record<string, string | boolean>): string | undefined {
+  const full = getStringFlag(flags, "description");
+  const short = getStringFlag(flags, "desc");
+  if (full !== undefined && short !== undefined) {
+    throw new Error("Cannot combine --description and --desc");
+  }
+  return full ?? short;
 }
 
 function getIndexableFlag(flags: Record<string, string | boolean>): boolean | undefined {
@@ -215,8 +224,10 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     if (failedUpload) {
       throw failedUpload.reason;
     }
+    const description = getDescriptionFlag(flags);
     const view = await client.commit(slug, {
       rev,
+      description,
       mode,
       ttl: getStringFlag(flags, "ttl"),
       spa: Boolean(flags.spa),
@@ -230,6 +241,9 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     }
     out(`Deployed (${files.length} files)`);
     out(`URL:     ${view.shareUrl}`);
+    if (view.description) {
+      out(`Desc:    ${view.description}`);
+    }
     out(`Mode:    ${view.mode}`);
     if (view.indexable) {
       out(`Index:   indexable`);
@@ -262,7 +276,10 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
     }
     for (const it of filtered) {
       const status = getShareStatus(it);
-      out(`${it.slug}\t${status}\t${it.mode}\t${it.expiresAt ?? "never"}\t${it.shareUrl}`);
+      const descSuffix = it.description ? `\t${it.description}` : "";
+      out(
+        `${it.slug}\t${status}\t${it.mode}\t${it.expiresAt ?? "never"}\t${it.shareUrl}${descSuffix}`,
+      );
     }
     return;
   }
@@ -278,6 +295,9 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       return;
     }
     out(`Slug:      ${view.slug}`);
+    if (view.description) {
+      out(`Desc:      ${view.description}`);
+    }
     out(`Status:    ${getShareStatus(view)}`);
     out(`Mode:      ${view.mode}`);
     out(`URL:       ${view.shareUrl}`);
@@ -357,7 +377,9 @@ export async function runCli(argv: string[], deps: CliRuntimeDeps = {}): Promise
       );
     }
     const indexable = getIndexableFlag(flags);
+    const description = getDescriptionFlag(flags);
     const view = await client.update(slug, {
+      description,
       mode: getStringFlag(flags, "mode") as ShareMode | undefined,
       ttl: getStringFlag(flags, "ttl"),
       rotateToken: Boolean(flags["rotate-token"]),

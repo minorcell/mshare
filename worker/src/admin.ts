@@ -3,7 +3,7 @@ import { sweepStaleAssets } from "./cleanup.ts";
 import {
   decryptToken,
   encryptToken,
-  randomHex,
+  randomToken,
   signAdminSession,
   timingSafeEqual,
   verifyAdminSession,
@@ -13,6 +13,7 @@ import { checkRateLimit, getClientIp } from "./ratelimit.ts";
 import {
   isExpired,
   isIndexableShare,
+  normalizeDescription,
   parseTtlToExpiresAt,
   ShareStore,
   validateSlug,
@@ -23,6 +24,7 @@ import {
 /** 管理接口对外展示的分享项视图（包含解密后的口令与可直接复制的完整分享链接） */
 export interface ShareAdminView {
   slug: string;
+  description: string;
   activeRev: string;
   mode: ShareMode;
   token: string;
@@ -130,6 +132,7 @@ async function toAdminView(
 
   return {
     slug: record.slug,
+    description: record.description ?? "",
     activeRev: record.activeRev,
     mode: record.mode,
     token,
@@ -297,6 +300,7 @@ export async function handleAdminRequest(
     }
     const body = (await request.json()) as {
       rev?: string;
+      description?: unknown;
       mode?: ShareMode;
       ttl?: string;
       spa?: boolean;
@@ -308,6 +312,14 @@ export async function handleAdminRequest(
       return jsonResponse({ error: "invalid_rev", message: "Missing or invalid revision." }, 400);
     }
     const existing = await store.get(slug);
+    let description = existing?.description ?? "";
+    if (body.description !== undefined) {
+      try {
+        description = normalizeDescription(body.description);
+      } catch (err) {
+        return jsonResponse({ error: "invalid_description", message: (err as Error).message }, 400);
+      }
+    }
     const mode: ShareMode = body.mode ?? existing?.mode ?? "token";
     if (!isValidMode(mode)) {
       return jsonResponse(
@@ -349,13 +361,14 @@ export async function handleAdminRequest(
       } else if (!body.rotateToken && existing?.encryptedToken) {
         encryptedToken = existing.encryptedToken;
       } else {
-        encryptedToken = await encryptToken(randomHex(12), env.ADMIN_SECRET);
+        encryptedToken = await encryptToken(randomToken(), env.ADMIN_SECRET);
       }
     }
 
     const nowIso = new Date(nowMs).toISOString();
     const record: ShareRecord = {
       slug,
+      description,
       activeRev: body.rev,
       mode,
       encryptedToken,
@@ -395,6 +408,7 @@ export async function handleAdminRequest(
 
     if (request.method === "PATCH") {
       const body = (await request.json()) as {
+        description?: unknown;
         mode?: ShareMode;
         ttl?: string;
         enabled?: boolean;
@@ -403,6 +417,16 @@ export async function handleAdminRequest(
         rotateToken?: boolean;
         token?: string;
       };
+      if (body.description !== undefined) {
+        try {
+          record.description = normalizeDescription(body.description);
+        } catch (err) {
+          return jsonResponse(
+            { error: "invalid_description", message: (err as Error).message },
+            400,
+          );
+        }
+      }
       if (body.mode !== undefined && !isValidMode(body.mode)) {
         return jsonResponse(
           { error: "invalid_mode", message: "Mode must be one of: token, password, public." },
@@ -443,7 +467,7 @@ export async function handleAdminRequest(
       } else if (body.token) {
         record.encryptedToken = await encryptToken(body.token, env.ADMIN_SECRET);
       } else if (body.rotateToken || !record.encryptedToken) {
-        record.encryptedToken = await encryptToken(randomHex(12), env.ADMIN_SECRET);
+        record.encryptedToken = await encryptToken(randomToken(), env.ADMIN_SECRET);
       }
 
       record.updatedAt = new Date(nowMs).toISOString();

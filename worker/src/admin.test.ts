@@ -3,6 +3,7 @@ import { handleAdminRequest, type ShareAdminView } from "./admin.ts";
 import { DEFAULT_EXPIRED_GRACE_MS } from "./cleanup.ts";
 import { encryptToken } from "./crypto.ts";
 import type { Env, KVStore, R2BucketLike, R2ObjectLike } from "./env.ts";
+import { handleFetch } from "./index.ts";
 import { ShareStore } from "./share.ts";
 
 const ADMIN_TOKEN = "super-admin-token";
@@ -825,7 +826,7 @@ describe("admin", () => {
       const created = (await createRes.json()) as ShareAdminView;
       expect(created.slug).toBe("demo");
       expect(created.mode).toBe("token");
-      expect(created.token).toMatch(/^[0-9a-f]{24}$/);
+      expect(created.token).toMatch(/^[2-9A-HJ-NP-Za-km-z]{12}$/);
       expect(created.shareUrl).toBe(`${ORIGIN}/demo/?token=${created.token}`);
       expect(created.expiresAt).toBe("2026-06-08T00:00:00.000Z");
       expect(created.spa).toBe(false);
@@ -856,6 +857,7 @@ describe("admin", () => {
       );
       const rotated = (await rotateRes.json()) as ShareAdminView;
       expect(rotated.token).not.toBe(created.token);
+      expect(rotated.token).toMatch(/^[2-9A-HJ-NP-Za-km-z]{12}$/);
       expect(rotated.spa).toBe(true);
 
       const customRes = await handleAdminRequest(
@@ -1041,7 +1043,7 @@ describe("admin", () => {
       );
       const v4 = (await p4.json()) as ShareAdminView;
       expect(v4.mode).toBe("token");
-      expect(v4.token).toMatch(/^[0-9a-f]{24}$/);
+      expect(v4.token).toMatch(/^[2-9A-HJ-NP-Za-km-z]{12}$/);
 
       // PATCH 轮换口令
       const p5 = await handleAdminRequest(
@@ -1054,6 +1056,7 @@ describe("admin", () => {
       );
       const v5 = (await p5.json()) as ShareAdminView;
       expect(v5.token).not.toBe(v4.token);
+      expect(v5.token).toMatch(/^[2-9A-HJ-NP-Za-km-z]{12}$/);
 
       // 不支持的方法返回 404
       const unsupportedMethod = await handleAdminRequest(
@@ -1736,6 +1739,263 @@ describe("admin", () => {
       const backView = (await backToPublicIdx.json()) as ShareAdminView;
       expect(backView.mode).toBe("public");
       expect(backView.indexable).toBe(true);
+    });
+  });
+
+  describe("share descriptions and short tokens", () => {
+    const SHORT_TOKEN_RE = /^[2-9A-HJ-NP-Za-km-z]{12}$/;
+
+    it("POST /shares/:slug/commit persists normalized description, preserves on omit, clears on empty, rejects invalid input, and generates 12-char tokens", async () => {
+      const { env, kvMap } = createTestEnv();
+
+      // Reject non-string and >200-char descriptions without writing to KV
+      for (const badDesc of [123, null, {}, true, "x".repeat(201)]) {
+        // eslint-disable-next-line no-await-in-loop -- Sequentially verify invalid descriptions
+        const res = await handleAdminRequest(
+          authRequest("/shares/desc-demo/commit", {
+            method: "POST",
+            body: JSON.stringify({ rev: "r_1", description: badDesc }),
+          }),
+          env,
+          NOW_MS,
+        );
+        expect(res.status).toBe(400);
+        // eslint-disable-next-line no-await-in-loop -- Inspect error payload
+        const body = (await res.json()) as { error: string; message: string };
+        expect(body.error).toBe("invalid_description");
+      }
+      expect(kvMap.has("share:desc-demo")).toBe(false);
+
+      // Commit with raw whitespace/newlines normalizes description and issues a 12-char unambiguous token
+      const createdRes = await handleAdminRequest(
+        authRequest("/shares/desc-demo/commit", {
+          method: "POST",
+          body: JSON.stringify({
+            rev: "r_1",
+            description: "  Q4 growth\r\n\treport for leadership  ",
+          }),
+        }),
+        env,
+        NOW_MS,
+      );
+      expect(createdRes.status).toBe(200);
+      const created = (await createdRes.json()) as ShareAdminView;
+      expect(created.description).toBe("Q4 growth report for leadership");
+      expect(created.token).toMatch(SHORT_TOKEN_RE);
+
+      // Re-commit omitting description preserves existing description
+      const keepRes = await handleAdminRequest(
+        authRequest("/shares/desc-demo/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_2" }),
+        }),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(keepRes.status).toBe(200);
+      const kept = (await keepRes.json()) as ShareAdminView;
+      expect(kept.description).toBe("Q4 growth report for leadership");
+      expect(kept.token).toBe(created.token);
+
+      // Re-commit with empty string clears description and rotateToken produces a new 12-char token
+      const clearRes = await handleAdminRequest(
+        authRequest("/shares/desc-demo/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_3", description: "", rotateToken: true }),
+        }),
+        env,
+        NOW_MS + 2000,
+      );
+      expect(clearRes.status).toBe(200);
+      const cleared = (await clearRes.json()) as ShareAdminView;
+      expect(cleared.description).toBe("");
+      expect(cleared.token).toMatch(SHORT_TOKEN_RE);
+      expect(cleared.token).not.toBe(created.token);
+    });
+
+    it("PATCH /shares/:slug updates/clears description, rejects invalid input without mutating KV, and rotates to a 12-char token", async () => {
+      const { env, kvMap } = createTestEnv();
+
+      await handleAdminRequest(
+        authRequest("/shares/patch-desc/commit", {
+          method: "POST",
+          body: JSON.stringify({ rev: "r_1", description: "Initial note" }),
+        }),
+        env,
+        NOW_MS,
+      );
+
+      // Invalid description returns 400 invalid_description and leaves KV intact
+      const snapshotBefore = kvMap.get("share:patch-desc");
+      for (const badDesc of [42, null, "y".repeat(201)]) {
+        // eslint-disable-next-line no-await-in-loop -- Sequentially verify PATCH validation errors
+        const badRes = await handleAdminRequest(
+          authRequest("/shares/patch-desc", {
+            method: "PATCH",
+            body: JSON.stringify({ description: badDesc }),
+          }),
+          env,
+          NOW_MS + 500,
+        );
+        expect(badRes.status).toBe(400);
+        // eslint-disable-next-line no-await-in-loop -- Inspect error payload
+        expect(((await badRes.json()) as { error: string }).error).toBe("invalid_description");
+      }
+      expect(kvMap.get("share:patch-desc")).toBe(snapshotBefore);
+
+      // PATCH updates and normalizes description + rotates token
+      const updateRes = await handleAdminRequest(
+        authRequest("/shares/patch-desc", {
+          method: "PATCH",
+          body: JSON.stringify({ description: "\tUpdated\n  note  ", rotateToken: true }),
+        }),
+        env,
+        NOW_MS + 1000,
+      );
+      expect(updateRes.status).toBe(200);
+      const updated = (await updateRes.json()) as ShareAdminView;
+      expect(updated.description).toBe("Updated   note");
+      expect(updated.token).toMatch(SHORT_TOKEN_RE);
+
+      // PATCH clearing description via ""
+      const clearRes = await handleAdminRequest(
+        authRequest("/shares/patch-desc", {
+          method: "PATCH",
+          body: JSON.stringify({ description: "" }),
+        }),
+        env,
+        NOW_MS + 2000,
+      );
+      expect(clearRes.status).toBe(200);
+      expect(((await clearRes.json()) as ShareAdminView).description).toBe("");
+    });
+
+    it("returns description as empty string for legacy KV records lacking the field", async () => {
+      const { env } = createTestEnv();
+      const store = new ShareStore(env.SHARES_KV);
+
+      await store.put({
+        slug: "legacy-no-desc",
+        activeRev: "r_1",
+        mode: "public",
+        encryptedToken: "",
+        expiresAt: null,
+        enabled: true,
+        spa: false,
+        visits: 0,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      });
+
+      const getRes = await handleAdminRequest(authRequest("/shares/legacy-no-desc"), env, NOW_MS);
+      expect(getRes.status).toBe(200);
+      expect(((await getRes.json()) as ShareAdminView).description).toBe("");
+
+      const listRes = await handleAdminRequest(authRequest("/shares"), env, NOW_MS);
+      expect(listRes.status).toBe(200);
+      const listed = (await listRes.json()) as { items: ShareAdminView[] };
+      expect(listed.items[0].description).toBe("");
+    });
+
+    it("never leaks share descriptions in visitor responses (gate HTML, served HTML, /robots.txt, /llms.txt)", async () => {
+      const { env } = createTestEnv();
+      const privateNote = "INTERNAL-ONLY-PASSWORD-NOTE-52";
+      const publicNote = "INTERNAL-ONLY-PUBLIC-NOTE-52";
+
+      // Seed password share with internal description
+      await env.ASSETS_R2.put("releases/priv-note/r_1/index.html", "<h1>Private Content</h1>", {
+        httpMetadata: { contentType: "text/html; charset=utf-8" },
+      });
+      await handleAdminRequest(
+        authRequest("/shares/priv-note/commit", {
+          method: "POST",
+          body: JSON.stringify({
+            rev: "r_1",
+            mode: "password",
+            token: "secret-pass",
+            description: privateNote,
+          }),
+        }),
+        env,
+        NOW_MS,
+      );
+
+      // Seed indexable public share with internal description and llms.txt
+      await env.ASSETS_R2.put("releases/pub-note/r_1/index.html", "<h1>Public Content</h1>", {
+        httpMetadata: { contentType: "text/html; charset=utf-8" },
+      });
+      await env.ASSETS_R2.put("releases/pub-note/r_1/llms.txt", "# Public Docs\n", {
+        httpMetadata: { contentType: "text/plain; charset=utf-8" },
+      });
+      await handleAdminRequest(
+        authRequest("/shares/pub-note/commit", {
+          method: "POST",
+          body: JSON.stringify({
+            rev: "r_1",
+            mode: "public",
+            indexable: true,
+            description: publicNote,
+          }),
+        }),
+        env,
+        NOW_MS,
+      );
+
+      // 1. Unauthenticated share gate HTML must not leak description
+      const gateRes = await handleFetch(new Request(`${ORIGIN}/priv-note/`), env, NOW_MS);
+      expect(gateRes.status).toBe(401);
+      const gateHtml = await gateRes.text();
+      expect(gateHtml).not.toContain(privateNote);
+
+      // 2. Failed unlock gate HTML must not leak description
+      const badForm = new FormData();
+      badForm.set("token", "wrong");
+      const badUnlockRes = await handleFetch(
+        new Request(`${ORIGIN}/priv-note/_unlock`, { method: "POST", body: badForm }),
+        env,
+        NOW_MS,
+      );
+      expect(badUnlockRes.status).toBe(401);
+      expect(await badUnlockRes.text()).not.toContain(privateNote);
+
+      // 3. Unlocked served HTML must not leak description
+      const okForm = new FormData();
+      okForm.set("token", "secret-pass");
+      const okUnlockRes = await handleFetch(
+        new Request(`${ORIGIN}/priv-note/_unlock`, { method: "POST", body: okForm }),
+        env,
+        NOW_MS,
+      );
+      expect(okUnlockRes.status).toBe(302);
+      const cookie = (okUnlockRes.headers.get("Set-Cookie") ?? "").split(";")[0];
+      const servedPriv = await handleFetch(
+        new Request(`${ORIGIN}/priv-note/`, { headers: { Cookie: cookie } }),
+        env,
+        NOW_MS,
+      );
+      expect(servedPriv.status).toBe(200);
+      expect(await servedPriv.text()).not.toContain(privateNote);
+
+      // 4. Public served HTML must not leak description
+      const servedPub = await handleFetch(new Request(`${ORIGIN}/pub-note/`), env, NOW_MS);
+      expect(servedPub.status).toBe(200);
+      expect(await servedPub.text()).not.toContain(publicNote);
+
+      // 5. /robots.txt must not leak either description
+      const robotsRes = await handleFetch(new Request(`${ORIGIN}/robots.txt`), env, NOW_MS);
+      expect(robotsRes.status).toBe(200);
+      const robotsText = await robotsRes.text();
+      expect(robotsText).toContain("Allow: /pub-note/");
+      expect(robotsText).not.toContain(privateNote);
+      expect(robotsText).not.toContain(publicNote);
+
+      // 6. /llms.txt must not leak either description
+      const llmsRes = await handleFetch(new Request(`${ORIGIN}/llms.txt`), env, NOW_MS);
+      expect(llmsRes.status).toBe(200);
+      const llmsText = await llmsRes.text();
+      expect(llmsText).toContain("/pub-note/");
+      expect(llmsText).not.toContain(privateNote);
+      expect(llmsText).not.toContain(publicNote);
     });
   });
 });

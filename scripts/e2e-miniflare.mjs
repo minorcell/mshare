@@ -9,6 +9,7 @@ const tempDir = mkdtempSync(join(tmpdir(), "mshare-e2e-"));
 const cliHome = join(tempDir, "home");
 const fixtureDir = join(tempDir, "site");
 const cliEntry = resolve("dist/cli/src/index.js");
+const SHORT_TOKEN_RE = /^[2-9A-HJ-NP-Za-km-z]{12}$/;
 
 mkdirSync(join(fixtureDir, "assets"), { recursive: true });
 mkdirSync(cliHome, { recursive: true });
@@ -177,7 +178,13 @@ async function run() {
   const commit = await fetch(`${baseUrl}/api/shares/live/commit`, {
     method: "POST",
     headers: { ...auth, "Content-Type": "application/json" },
-    body: JSON.stringify({ rev: "r1", mode: "password", token: "pass-live", ttl: "7d" }),
+    body: JSON.stringify({
+      rev: "r1",
+      mode: "password",
+      token: "pass-live",
+      ttl: "7d",
+      description: "Internal Live Password Note",
+    }),
   });
   assert.equal(commit.status, 200);
 
@@ -220,30 +227,57 @@ async function run() {
     if (i === 0) firstUnlockRes = res;
   }
   assert.deepEqual(unlockCodes, [401, 401, 429]);
-  assert.ok((await firstUnlockRes.text()).includes("<title>Unlock Share — live</title>"));
+  const unlockGateHtml = await firstUnlockRes.text();
+  assert.ok(unlockGateHtml.includes("<title>Unlock Share — live</title>"));
+  assert.ok(!unlockGateHtml.includes("Internal Live Password Note"));
 
   // 5. Real compiled CLI <-> Miniflare full lifecycle (isolated HOME)
   runCli(["login", "--url", baseUrl, "--token", "local-e2e-admin-token"]);
   const whoami = JSON.parse(runCli(["whoami", "--json"]));
   assert.equal(whoami.baseUrl, baseUrl);
 
+  const internalDesc = "Internal E2E Q4 Brief";
   const deployed = JSON.parse(
-    runCli(["deploy", fixtureDir, "--slug", "cli-e2e", "--ttl", "7d", "--json"]),
+    runCli([
+      "deploy",
+      fixtureDir,
+      "--slug",
+      "cli-e2e",
+      "--ttl",
+      "7d",
+      "--description",
+      internalDesc,
+      "--json",
+    ]),
   );
   assert.equal(deployed.slug, "cli-e2e");
   assert.equal(deployed.mode, "token");
-  assert.ok(deployed.token.length >= 16);
+  assert.equal(deployed.description, internalDesc);
+  assert.match(deployed.token, SHORT_TOKEN_RE);
 
   const listed = JSON.parse(runCli(["list", "--json"]));
   const items = Array.isArray(listed) ? listed : listed.items;
-  assert.ok(items.some((item) => item.slug === "cli-e2e"));
+  const listedCliE2e = items.find((item) => item.slug === "cli-e2e");
+  assert.ok(listedCliE2e);
+  assert.equal(listedCliE2e.description, internalDesc);
 
   const info = JSON.parse(runCli(["info", "cli-e2e", "--json"]));
   assert.equal(info.token, deployed.token);
+  assert.equal(info.description, internalDesc);
 
-  // Unauthenticated root & subresource blocked
-  assert.equal((await fetch(`${baseUrl}/cli-e2e/`)).status, 401);
+  // Unauthenticated root & subresource blocked, and visitor responses never leak description
+  const blockedRootRes = await fetch(`${baseUrl}/cli-e2e/`);
+  assert.equal(blockedRootRes.status, 401);
+  assert.ok(!(await blockedRootRes.text()).includes(internalDesc));
   assert.equal((await fetch(`${baseUrl}/cli-e2e/assets/app.a1b2c3d4.js`)).status, 401);
+
+  const robotsWhileProtected = await fetch(`${baseUrl}/robots.txt`);
+  assert.equal(robotsWhileProtected.status, 200);
+  assert.ok(!(await robotsWhileProtected.text()).includes(internalDesc));
+
+  const llmsWhileProtected = await fetch(`${baseUrl}/llms.txt`);
+  assert.equal(llmsWhileProtected.status, 404);
+  assert.ok(!(await llmsWhileProtected.text()).includes(internalDesc));
 
   // Unlock with ?token=... -> 302 + signed HttpOnly Cookie -> 200 for root & JS subresource
   const unlockRes = await fetch(`${baseUrl}/cli-e2e/?token=${encodeURIComponent(deployed.token)}`, {
@@ -270,7 +304,19 @@ async function run() {
   const rootRes = await fetch(`${baseUrl}/cli-e2e/`, { headers: { Cookie: shareCookie } });
   assert.equal(rootRes.status, 200);
   assert.equal(rootRes.headers.get("cache-control"), "private, no-store");
-  assert.equal(await rootRes.text(), "<h1>CLI E2E Preview</h1>");
+  const rootBody = await rootRes.text();
+  assert.equal(rootBody, "<h1>CLI E2E Preview</h1>");
+  assert.ok(!rootBody.includes(internalDesc));
+
+  // Re-deploying same slug without --description preserves existing description
+  const redeployed = JSON.parse(runCli(["deploy", fixtureDir, "--slug", "cli-e2e", "--json"]));
+  assert.equal(redeployed.description, internalDesc);
+  assert.equal(redeployed.token, deployed.token);
+
+  // Clearing description via update --description ""
+  const clearedDesc = JSON.parse(runCli(["update", "cli-e2e", "--description", "", "--json"]));
+  assert.equal(clearedDesc.description, "");
+  assert.equal(JSON.parse(runCli(["info", "cli-e2e", "--json"])).description, "");
 
   const assetRes = await fetch(`${baseUrl}/cli-e2e/assets/app.a1b2c3d4.js`, {
     headers: { Cookie: shareCookie },
@@ -279,9 +325,10 @@ async function run() {
   assert.equal(assetRes.headers.get("cache-control"), "private, no-store");
   assert.equal(await assetRes.text(), 'console.log("e2e-hashed");');
 
-  // Rotate token -> old cookie immediately rejected (401), new token works
+  // Rotate token -> old cookie immediately rejected (401), new 12-char unambiguous token works
   const rotated = JSON.parse(runCli(["rotate", "cli-e2e", "--json"]));
   assert.notEqual(rotated.token, deployed.token);
+  assert.match(rotated.token, SHORT_TOKEN_RE);
   assert.equal(
     (await fetch(`${baseUrl}/cli-e2e/`, { headers: { Cookie: shareCookie } })).status,
     401,
@@ -385,10 +432,22 @@ async function run() {
   assert.equal(rootLlmsBefore.headers.get("x-robots-tag"), "noindex, nofollow");
 
   // 7b. Opt-in search engine indexing & /llms.txt (--public --indexable -> --no-indexable)
+  const seoInternalDesc = "Internal E2E SEO Brief";
   const indexedDeploy = JSON.parse(
-    runCli(["deploy", fixtureDir, "--slug", "seo-e2e", "--public", "--indexable", "--json"]),
+    runCli([
+      "deploy",
+      fixtureDir,
+      "--slug",
+      "seo-e2e",
+      "--public",
+      "--indexable",
+      "--description",
+      seoInternalDesc,
+      "--json",
+    ]),
   );
   assert.equal(indexedDeploy.indexable, true);
+  assert.equal(indexedDeploy.description, seoInternalDesc);
 
   const robotsEnabled = await fetch(`${baseUrl}/robots.txt`);
   assert.equal(robotsEnabled.status, 200);
@@ -397,6 +456,7 @@ async function run() {
   assert.ok(robotsEnabledBody.includes("Allow: /seo-e2e/\n"));
   assert.ok(robotsEnabledBody.includes("Disallow: /\n"));
   assert.ok(!robotsEnabledBody.includes("Allow: /pub-e2e/"));
+  assert.ok(!robotsEnabledBody.includes(seoInternalDesc));
 
   const rootLlmsEnabled = await fetch(`${baseUrl}/llms.txt`);
   assert.equal(rootLlmsEnabled.status, 200);
@@ -407,6 +467,7 @@ async function run() {
   const rootLlmsEnabledBody = await rootLlmsEnabled.text();
   assert.ok(rootLlmsEnabledBody.includes(`- [/seo-e2e/](${baseUrl}/seo-e2e/llms.txt)`));
   assert.ok(!rootLlmsEnabledBody.includes("/pub-e2e/"));
+  assert.ok(!rootLlmsEnabledBody.includes(seoInternalDesc));
 
   const shareLlms = await fetch(`${baseUrl}/seo-e2e/llms.txt`);
   assert.equal(shareLlms.status, 200);
@@ -653,7 +714,7 @@ async function run() {
   const tplCommitted = await tplCommitRes.json();
   assert.equal(tplCommitted.slug, "tpl-live");
   assert.equal(tplCommitted.mode, "token");
-  assert.ok(typeof tplCommitted.token === "string" && tplCommitted.token.length >= 16);
+  assert.match(tplCommitted.token, SHORT_TOKEN_RE);
 
   // Confirm KV persistence via admin GET and unauthenticated block -> token unlock -> authenticated R2 read
   const tplMetaRes = await fetch(`${tplBaseUrl}/api/shares/tpl-live`, {

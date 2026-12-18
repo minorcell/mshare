@@ -195,6 +195,9 @@
       spa: Boolean(options.spa),
       indexable: options.mode === "public" ? Boolean(options.indexable) : false,
     };
+    if (options.description !== undefined) {
+      commitPayload.description = options.description;
+    }
 
     return api("/shares/" + encodeURIComponent(slug) + "/commit", {
       method: "POST",

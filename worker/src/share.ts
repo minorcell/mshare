@@ -13,6 +13,8 @@ export interface ShareRecord {
   /** 过期时间戳（ISO 字符串）；null 表示永久有效 */
   expiresAt: string | null;
   enabled: boolean;
+  /** Optional admin-only short note describing this share (never exposed to visitors) */
+  description?: string;
   /** Whether SPA fallback is enabled (serves index.html when static asset is missing) */
   spa: boolean;
   /** Whether search engines may index this public share (default false) */
@@ -31,6 +33,23 @@ function parseVisits(raw: string | null, fallback: number): number {
   if (raw === null || !/^\d+$/.test(raw)) return fallback;
   const parsed = Number(raw);
   return Number.isSafeInteger(parsed) ? parsed : fallback;
+}
+
+export const MAX_DESCRIPTION_LENGTH = 200;
+
+/**
+ * Validate and normalize an optional admin-only share description:
+ * collapses newlines/tabs into single spaces, trims ends, and enforces max length.
+ */
+export function normalizeDescription(input: unknown): string {
+  if (typeof input !== "string") {
+    throw new Error("Description must be a string.");
+  }
+  const normalized = input.replace(/[\r\n\t]+/g, " ").trim();
+  if (normalized.length > MAX_DESCRIPTION_LENGTH) {
+    throw new Error(`Description must be at most ${MAX_DESCRIPTION_LENGTH} characters.`);
+  }
+  return normalized;
 }
 
 /** 校验 slug 合法性：仅允许小写字母、数字与短横线，禁止保留路径 */
