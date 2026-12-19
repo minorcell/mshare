@@ -214,10 +214,12 @@ describe("cli update-check", () => {
       process.env.MSHARE_NO_UPDATE_CHECK = "1";
       expect(await checkForUpdates({ currentCliVersion: "0.3.7" })).toBeNull();
 
-      // Verify default cachePath branch without writing to real $HOME (503 skips write)
+      // Verify default cachePath branch without writing to real $HOME (expired timestamp + 503 skips write)
       delete process.env.MSHARE_NO_UPDATE_CHECK;
       fetchSpy.mockResolvedValueOnce(new Response("unavailable", { status: 503 }));
-      expect(await checkForUpdates({ currentCliVersion: "0.3.7", nowMs: 1 })).toBeNull();
+      expect(
+        await checkForUpdates({ currentCliVersion: "0.3.7", nowMs: Number.MAX_SAFE_INTEGER }),
+      ).toBeNull();
     } finally {
       if (origEnv === undefined) delete process.env.MSHARE_NO_UPDATE_CHECK;
       else process.env.MSHARE_NO_UPDATE_CHECK = origEnv;
