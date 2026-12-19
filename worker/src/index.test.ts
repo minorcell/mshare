@@ -1310,4 +1310,25 @@ describe("worker index", () => {
       expect(await hostedRes.text()).toBe(rawHtml);
     });
   });
+
+  it("returns 404 directly for invalid or reserved bare paths without 308 redirect or KV lookups", async () => {
+    const env = createTestEnv();
+    const kvGet = vi.spyOn(env.SHARES_KV, "get");
+
+    for (const path of ["/favicon.ico", "/security.txt", "/.env", "/config.json"]) {
+      // eslint-disable-next-line no-await-in-loop -- Sequential check of invalid bare paths
+      const res = await handleFetch(new Request(`${ORIGIN}${path}`), env, NOW_MS);
+      // eslint-disable-next-line no-await-in-loop -- Read response text per assertion
+      assertNotFoundWithSecurityHeaders(res, await res.text());
+    }
+
+    // Subpath under an invalid slug also skips KV lookup while returning 404
+    const nested = await handleFetch(
+      new Request(`${ORIGIN}/.well-known/security.txt`),
+      env,
+      NOW_MS,
+    );
+    expect(nested.status).toBe(404);
+    expect(kvGet).not.toHaveBeenCalled();
+  });
 });
