@@ -47,8 +47,8 @@
     "test:pack": "node scripts/smoke-npm-pack.mjs",
     "test:e2e:worker": "node scripts/e2e-miniflare.mjs",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm build:cli && node dist/cli/src/index.js --version && pnpm test:coverage",
-    "dev:worker": "wrangler dev",
-    "deploy:worker": "wrangler deploy"
+    "dev:worker": "node scripts/wrangler-run.mjs dev",
+    "deploy:worker": "node scripts/wrangler-run.mjs deploy"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250401.0",

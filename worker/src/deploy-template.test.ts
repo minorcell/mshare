@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
@@ -235,5 +236,45 @@ describe("one-click Deploy to Cloudflare template and CI contract", () => {
     expect(workflow).toContain("workflow_dispatch:");
     expect(workflow).toContain("gh pr create");
     expect(workflow).toContain("https://api.github.com/repos/minorcell/mshare/releases/latest");
+  });
+
+  it("prefers wrangler.local.jsonc automatically in pnpm deploy:worker and dev:worker when present", async () => {
+    const pkg = JSON.parse(readRepoFile("package.json")) as {
+      scripts?: Record<string, string>;
+    };
+    expect(pkg.scripts?.["dev:worker"]).toBe("node scripts/wrangler-run.mjs dev");
+    expect(pkg.scripts?.["deploy:worker"]).toBe("node scripts/wrangler-run.mjs deploy");
+
+    const scriptUrl = pathToFileURL(resolve(REPO_ROOT, "scripts/wrangler-run.mjs")).href;
+    const { resolveWranglerArgs } = (await import(scriptUrl)) as {
+      resolveWranglerArgs: (
+        subcommand: string,
+        extraArgs?: string[],
+        hasLocalConfig?: boolean,
+      ) => string[];
+    };
+
+    expect(resolveWranglerArgs("deploy", [], true)).toEqual([
+      "deploy",
+      "--config",
+      "wrangler.local.jsonc",
+    ]);
+    expect(resolveWranglerArgs("dev", ["--port", "8787"], true)).toEqual([
+      "dev",
+      "--config",
+      "wrangler.local.jsonc",
+      "--port",
+      "8787",
+    ]);
+    expect(resolveWranglerArgs("deploy", [], false)).toEqual(["deploy"]);
+    expect(resolveWranglerArgs("deploy", ["--config", "custom.jsonc"], true)).toEqual([
+      "deploy",
+      "--config",
+      "custom.jsonc",
+    ]);
+    expect(resolveWranglerArgs("deploy", ["-c=custom.jsonc"], true)).toEqual([
+      "deploy",
+      "-c=custom.jsonc",
+    ]);
   });
 });
