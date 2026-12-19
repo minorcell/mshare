@@ -5,7 +5,7 @@ import type { Env, WaitUntilContext } from "./env.ts";
 import { applySecurityHeaders, evaluateGate } from "./gate.ts";
 import { renderGatewayPage, renderPortalPage, servePortalAsset } from "./portal.ts";
 import { checkRateLimit, getClientIp } from "./ratelimit.ts";
-import { isExpired, isIndexableShare, ShareStore } from "./share.ts";
+import { isExpired, isIndexableShare, ShareStore, validateSlug } from "./share.ts";
 import { isBrandingHidden, prefersHtml, renderStatusPage } from "./status.ts";
 import { resolveTurnstileConfig } from "./turnstile.ts";
 
@@ -157,6 +157,9 @@ export async function handleFetch(
   const trimmed = pathname.slice(1);
   const slashIdx = trimmed.indexOf("/");
   if (slashIdx === -1) {
+    if (!validateSlug(trimmed)) {
+      return notFoundResponse();
+    }
     // Normalize bare /<slug> to /<slug>/; use non-cacheable 302 when query params (e.g. ?token=) are present
     const headers = new Headers({ Location: `/${trimmed}/${url.search}` });
     applySecurityHeaders(headers, false);
@@ -169,7 +172,7 @@ export async function handleFetch(
   const slug = trimmed.slice(0, slashIdx);
   const subPath = trimmed.slice(slashIdx + 1);
   const store = new ShareStore(env.SHARES_KV);
-  const record = await store.get(slug);
+  const record = validateSlug(slug) ? await store.get(slug) : null;
 
   if (!record) {
     const withinLimit = await checkRateLimit(env.MISS_RATE_LIMITER, `miss:${getClientIp(request)}`);
