@@ -288,4 +288,120 @@ describe("portal", () => {
     expect(appJs).toContain("mshare_update_check_v1");
     expect(appJs).toContain("mshare_dismissed_update_version");
   });
+
+  it("uses in-place icon feedback for copy/refresh/toggle loading states and sorts revoked shares below active shares", async () => {
+    const [html, css, appJs] = await Promise.all([
+      renderPortalPage().text(),
+      servePortalAsset("/_portal/styles.css")!.text(),
+      servePortalAsset("/_portal/app.js")!.text(),
+    ]);
+
+    // In-place icon wrappers, checkmark feedback, and spin animation
+    expect(css).toContain(".ms-icon-wrap");
+    expect(css).toContain(".ms-icon-ok");
+    expect(css).toContain(".ms-spin");
+    expect(html).toContain('data-lucide="loader-2"');
+    expect(html).toContain('data-lucide="check"');
+    expect(html).toContain("isCopied('row:' + item.slug)");
+    expect(html).toContain("isBusy(item.slug)");
+
+    // Evaluate portal script in a minimal window stub to verify sorting and in-place state logic
+    const stubWindow: Record<string, unknown> = {
+      location: { host: "admin.example.com" },
+      MsharePortalApi: {
+        patchShare: async (slug: string, payload: { enabled?: boolean }) => ({
+          slug,
+          enabled: payload.enabled ?? true,
+          expired: false,
+          updatedAt: "2026-12-24T10:00:00.000Z",
+        }),
+      },
+    };
+    const stubDocument = {
+      documentElement: {
+        getAttribute: () => "light",
+        setAttribute: () => {},
+      },
+    };
+    const initPortal = new Function(
+      "window",
+      "document",
+      `${appJs}\nreturn window.msharePortal;`,
+    ) as (w: Record<string, unknown>, d: typeof stubDocument) => () => Record<string, unknown>;
+    const factory = initPortal(stubWindow, stubDocument);
+    const state = factory() as {
+      items: Array<{
+        slug: string;
+        enabled: boolean;
+        expired: boolean;
+        updatedAt: string;
+        description?: string;
+      }>;
+      filteredItems: Array<{ slug: string }>;
+      toastVisible: boolean;
+      busySlugs: Record<string, boolean>;
+      toggleEnabled: (
+        item: { slug: string; enabled: boolean; expired: boolean; updatedAt: string },
+        ev?: { target: { checked: boolean } },
+      ) => Promise<void>;
+      $nextTick: (fn: () => void) => void;
+    };
+    state.$nextTick = () => {};
+
+    state.items = [
+      {
+        slug: "revoked-newest",
+        enabled: false,
+        expired: false,
+        updatedAt: "2026-12-24T09:00:00.000Z",
+      },
+      {
+        slug: "active-older",
+        enabled: true,
+        expired: false,
+        updatedAt: "2026-12-20T09:00:00.000Z",
+      },
+      {
+        slug: "expired-mid",
+        enabled: true,
+        expired: true,
+        updatedAt: "2026-12-23T09:00:00.000Z",
+      },
+      {
+        slug: "active-newer",
+        enabled: true,
+        expired: false,
+        updatedAt: "2026-12-22T09:00:00.000Z",
+      },
+      {
+        slug: "revoked-older",
+        enabled: false,
+        expired: false,
+        updatedAt: "2026-12-21T09:00:00.000Z",
+      },
+    ];
+
+    // Active (newest first) -> Expired -> Revoked (newest first)
+    expect(state.filteredItems.map((item) => item.slug)).toEqual([
+      "active-newer",
+      "active-older",
+      "expired-mid",
+      "revoked-newest",
+      "revoked-older",
+    ]);
+
+    // Toggling an active share to revoked moves it to the revoked section without popping a toast
+    const target = state.items.find((item) => item.slug === "active-newer")!;
+    const mockEvent = { target: { checked: false } };
+    await state.toggleEnabled(target, mockEvent);
+    expect(state.toastVisible).toBe(false);
+    expect(state.busySlugs["active-newer"]).toBeUndefined();
+    expect(state.filteredItems.map((item) => item.slug)).toEqual([
+      "active-older",
+      "expired-mid",
+      "active-newer",
+      "revoked-newest",
+      "revoked-older",
+    ]);
+  });
 });
