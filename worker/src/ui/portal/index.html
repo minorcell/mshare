@@ -84,14 +84,21 @@
               class="ms-btn ms-btn-icon"
               type="button"
               :aria-label="loginReveal ? 'Hide token' : 'Show token'"
-              @click="loginReveal = !loginReveal; $nextTick(() => window.lucide && window.lucide.createIcons())"
+              @click="loginReveal = !loginReveal"
             >
-              <i class="ms-icon" x-show="!loginReveal" data-lucide="eye"></i>
-              <i class="ms-icon" x-show="loginReveal" data-lucide="eye-off"></i>
+              <span class="ms-icon-wrap" x-show="!loginReveal">
+                <i class="ms-icon" data-lucide="eye"></i>
+              </span>
+              <span class="ms-icon-wrap" x-show="loginReveal" x-cloak>
+                <i class="ms-icon" data-lucide="eye-off"></i>
+              </span>
             </button>
           </div>
         </div>
         <button class="ms-btn ms-btn-primary auth-submit" type="submit" :disabled="loginBusy">
+          <span class="ms-icon-wrap ms-spin" x-show="loginBusy" x-cloak>
+            <i class="ms-icon-sm" data-lucide="loader-2"></i>
+          </span>
           <span x-text="loginBusy ? 'Signing in...' : 'Continue'"></span>
         </button>
         <div class="auth-footer">
@@ -136,8 +143,13 @@
               @click="triggerCleanup()"
               title="Sweep expired shares and orphan R2 files"
             >
-              <i class="ms-icon" data-lucide="trash-2"></i>
-              <span x-text="cleaningUp ? 'Cleaning...' : 'Cleanup'"></span>
+              <span class="ms-icon-wrap" x-show="!cleaningUp">
+                <i class="ms-icon" data-lucide="trash-2"></i>
+              </span>
+              <span class="ms-icon-wrap ms-spin" x-show="cleaningUp" x-cloak>
+                <i class="ms-icon" data-lucide="loader-2"></i>
+              </span>
+              <span>Cleanup</span>
             </button>
             <button
               class="ms-btn ms-btn-icon ms-btn-ghost"
@@ -147,7 +159,20 @@
               aria-label="Refresh shares"
               title="Refresh"
             >
-              <i class="ms-icon" data-lucide="refresh-cw"></i>
+              <span
+                class="ms-icon-wrap"
+                :class="{ 'ms-spin': refreshing }"
+                x-show="!isCopied('topbar:refresh') || refreshing"
+              >
+                <i class="ms-icon" data-lucide="refresh-cw"></i>
+              </span>
+              <span
+                class="ms-icon-wrap ms-icon-ok"
+                x-show="isCopied('topbar:refresh') && !refreshing"
+                x-cloak
+              >
+                <i class="ms-icon" data-lucide="check"></i>
+              </span>
             </button>
             <button
               class="ms-btn ms-btn-icon ms-btn-ghost"
@@ -156,8 +181,12 @@
               :aria-label="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
               :title="theme === 'dark' ? 'Light mode' : 'Dark mode'"
             >
-              <i class="ms-icon" x-show="theme === 'dark'" data-lucide="sun"></i>
-              <i class="ms-icon" x-show="theme !== 'dark'" data-lucide="moon"></i>
+              <span class="ms-icon-wrap" x-show="theme === 'dark'">
+                <i class="ms-icon" data-lucide="sun"></i>
+              </span>
+              <span class="ms-icon-wrap" x-show="theme !== 'dark'">
+                <i class="ms-icon" data-lucide="moon"></i>
+              </span>
             </button>
             <button class="ms-btn ms-btn-ghost" type="button" @click="signOut()" title="Sign out">
               <span>Sign out</span>
@@ -316,12 +345,15 @@
                           type="checkbox"
                           role="switch"
                           :checked="item.enabled"
-                          :disabled="busySlug === item.slug"
+                          :disabled="isBusy(item.slug)"
                           :aria-label="(item.enabled ? 'Revoke ' : 'Enable ') + item.slug"
-                          @change="toggleEnabled(item)"
+                          @change="toggleEnabled(item, $event)"
                         />
                         <span class="status-badge" :class="'status-' + statusOf(item)">
-                          <span class="status-dot"></span>
+                          <span class="status-dot" x-show="!isBusy(item.slug)"></span>
+                          <span class="ms-icon-wrap ms-spin" x-show="isBusy(item.slug)" x-cloak>
+                            <i class="ms-icon-xs" data-lucide="loader-2"></i>
+                          </span>
                           <span
                             x-text="statusOf(item)[0].toUpperCase() + statusOf(item).slice(1)"
                           ></span>
@@ -345,7 +377,16 @@
                             type="button"
                             @click="handleQuickCopy(item)"
                           >
-                            <i class="ms-icon-sm" data-lucide="copy"></i>
+                            <span class="ms-icon-wrap" x-show="!isCopied('row:' + item.slug)">
+                              <i class="ms-icon-sm" data-lucide="copy"></i>
+                            </span>
+                            <span
+                              class="ms-icon-wrap ms-icon-ok"
+                              x-show="isCopied('row:' + item.slug)"
+                              x-cloak
+                            >
+                              <i class="ms-icon-sm" data-lucide="check"></i>
+                            </span>
                             <span x-text="item.mode === 'password' ? 'Copy ▾' : 'Copy'"></span>
                           </button>
                           <div
@@ -357,7 +398,7 @@
                             <button
                               class="ms-btn ms-btn-sm ms-btn-ghost"
                               type="button"
-                              @click="copyText(item.shareUrl, 'Copied URL for /' + item.slug + '/'); openCopyMenuSlug = ''"
+                              @click="copyText(item.shareUrl, 'row:' + item.slug); openCopyMenuSlug = ''"
                             >
                               <i class="ms-icon-sm" data-lucide="link"></i>
                               <span>Copy URL</span>
@@ -365,7 +406,7 @@
                             <button
                               class="ms-btn ms-btn-sm ms-btn-ghost"
                               type="button"
-                              @click="copyText(item.token, 'Copied passcode for /' + item.slug + '/'); openCopyMenuSlug = ''"
+                              @click="copyText(item.token, 'row:' + item.slug); openCopyMenuSlug = ''"
                             >
                               <i class="ms-icon-sm" data-lucide="key-round"></i>
                               <span>Copy Passcode</span>
@@ -436,9 +477,14 @@
                   <button
                     class="ms-btn ms-btn-sm"
                     type="button"
-                    @click="copyText(selectedItem.shareUrl, 'Copied URL for /' + selectedItem.slug + '/')"
+                    @click="copyText(selectedItem.shareUrl, 'drawer:url')"
                   >
-                    <i class="ms-icon-sm" data-lucide="copy"></i>
+                    <span class="ms-icon-wrap" x-show="!isCopied('drawer:url')">
+                      <i class="ms-icon-sm" data-lucide="copy"></i>
+                    </span>
+                    <span class="ms-icon-wrap ms-icon-ok" x-show="isCopied('drawer:url')" x-cloak>
+                      <i class="ms-icon-sm" data-lucide="check"></i>
+                    </span>
                     <span>Copy</span>
                   </button>
                   <a
@@ -469,17 +515,26 @@
                     class="ms-btn ms-btn-sm ms-btn-icon"
                     type="button"
                     :aria-label="revealPasscode ? 'Hide passcode' : 'Reveal passcode'"
-                    @click="revealPasscode = !revealPasscode; $nextTick(() => window.lucide && window.lucide.createIcons())"
+                    @click="revealPasscode = !revealPasscode"
                   >
-                    <i class="ms-icon-sm" x-show="!revealPasscode" data-lucide="eye"></i>
-                    <i class="ms-icon-sm" x-show="revealPasscode" data-lucide="eye-off"></i>
+                    <span class="ms-icon-wrap" x-show="!revealPasscode">
+                      <i class="ms-icon-sm" data-lucide="eye"></i>
+                    </span>
+                    <span class="ms-icon-wrap" x-show="revealPasscode" x-cloak>
+                      <i class="ms-icon-sm" data-lucide="eye-off"></i>
+                    </span>
                   </button>
                   <button
                     class="ms-btn ms-btn-sm"
                     type="button"
-                    @click="copyText(selectedItem.token, 'Copied passcode for /' + selectedItem.slug + '/')"
+                    @click="copyText(selectedItem.token, 'drawer:token')"
                   >
-                    <i class="ms-icon-sm" data-lucide="key-round"></i>
+                    <span class="ms-icon-wrap" x-show="!isCopied('drawer:token')">
+                      <i class="ms-icon-sm" data-lucide="key-round"></i>
+                    </span>
+                    <span class="ms-icon-wrap ms-icon-ok" x-show="isCopied('drawer:token')" x-cloak>
+                      <i class="ms-icon-sm" data-lucide="check"></i>
+                    </span>
                     <span>Copy</span>
                   </button>
                 </div>
@@ -507,8 +562,12 @@
                       type="button"
                       :disabled="rotatingToken"
                       @click="executeRotate()"
-                      x-text="rotatingToken ? 'Rotating...' : 'Confirm'"
-                    ></button>
+                    >
+                      <span class="ms-icon-wrap ms-spin" x-show="rotatingToken" x-cloak>
+                        <i class="ms-icon-sm" data-lucide="loader-2"></i>
+                      </span>
+                      <span x-text="rotatingToken ? 'Rotating...' : 'Confirm'"></span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -526,15 +585,20 @@
                     x-text="selectedItem.enabled ? (selectedItem.expired ? 'Enabled, but expired — pick a new expiration below.' : 'Visitors with valid access can view this share.') : 'Manually taken offline. Expiration time is preserved.'"
                   ></span>
                 </div>
-                <input
-                  class="ms-switch"
-                  type="checkbox"
-                  role="switch"
-                  :checked="selectedItem.enabled"
-                  :disabled="busySlug === selectedItem.slug"
-                  aria-label="Toggle share availability"
-                  @change="toggleEnabled(selectedItem)"
-                />
+                <div class="switch-control">
+                  <span class="ms-icon-wrap ms-spin" x-show="isBusy(selectedItem.slug)" x-cloak>
+                    <i class="ms-icon-sm" data-lucide="loader-2"></i>
+                  </span>
+                  <input
+                    class="ms-switch"
+                    type="checkbox"
+                    role="switch"
+                    :checked="selectedItem.enabled"
+                    :disabled="isBusy(selectedItem.slug)"
+                    aria-label="Toggle share availability"
+                    @change="toggleEnabled(selectedItem, $event)"
+                  />
+                </div>
               </div>
               <div>
                 <button
@@ -713,8 +777,12 @@
                     type="button"
                     :disabled="deletingShare"
                     @click="executeDelete()"
-                    x-text="deletingShare ? 'Deleting...' : 'Delete permanently'"
-                  ></button>
+                  >
+                    <span class="ms-icon-wrap ms-spin" x-show="deletingShare" x-cloak>
+                      <i class="ms-icon-sm" data-lucide="loader-2"></i>
+                    </span>
+                    <span x-text="deletingShare ? 'Deleting...' : 'Delete permanently'"></span>
+                  </button>
                 </div>
               </div>
             </section>
@@ -729,8 +797,12 @@
                 type="button"
                 :disabled="savingPolicy"
                 @click="savePolicy()"
-                x-text="savingPolicy ? 'Saving...' : 'Save Changes'"
-              ></button>
+              >
+                <span class="ms-icon-wrap ms-spin" x-show="savingPolicy" x-cloak>
+                  <i class="ms-icon-sm" data-lucide="loader-2"></i>
+                </span>
+                <span x-text="savingPolicy ? 'Saving...' : 'Save Changes'"></span>
+              </button>
             </div>
           </div>
         </div>
@@ -1045,9 +1117,15 @@
                   <button
                     class="ms-btn ms-btn-sm ms-btn-primary"
                     type="button"
-                    @click="copyText(uploadResult.shareUrl, 'Copied share URL')"
+                    @click="copyText(uploadResult.shareUrl, 'upload:url')"
                   >
-                    Copy URL
+                    <span class="ms-icon-wrap" x-show="!isCopied('upload:url')">
+                      <i class="ms-icon-sm" data-lucide="copy"></i>
+                    </span>
+                    <span class="ms-icon-wrap ms-icon-ok" x-show="isCopied('upload:url')" x-cloak>
+                      <i class="ms-icon-sm" data-lucide="check"></i>
+                    </span>
+                    <span>Copy URL</span>
                   </button>
                 </div>
               </div>
@@ -1059,9 +1137,15 @@
                   <button
                     class="ms-btn ms-btn-sm"
                     type="button"
-                    @click="copyText(uploadResult.token, 'Copied passcode')"
+                    @click="copyText(uploadResult.token, 'upload:token')"
                   >
-                    Copy Passcode
+                    <span class="ms-icon-wrap" x-show="!isCopied('upload:token')">
+                      <i class="ms-icon-sm" data-lucide="key-round"></i>
+                    </span>
+                    <span class="ms-icon-wrap ms-icon-ok" x-show="isCopied('upload:token')" x-cloak>
+                      <i class="ms-icon-sm" data-lucide="check"></i>
+                    </span>
+                    <span>Copy Passcode</span>
                   </button>
                 </div>
               </div>
@@ -1100,8 +1184,14 @@
                 type="button"
                 :disabled="!canPublishUpload"
                 @click="startUpload()"
-                x-text="uploading ? 'Publishing...' : (uploadError ? 'Retry Upload' : 'Publish Share')"
-              ></button>
+              >
+                <span class="ms-icon-wrap ms-spin" x-show="uploading" x-cloak>
+                  <i class="ms-icon-sm" data-lucide="loader-2"></i>
+                </span>
+                <span
+                  x-text="uploading ? 'Publishing...' : (uploadError ? 'Retry Upload' : 'Publish Share')"
+                ></span>
+              </button>
             </div>
           </template>
 
@@ -1214,9 +1304,14 @@
               <button
                 class="ms-btn ms-btn-sm"
                 type="button"
-                @click="copyText('git pull origin main && pnpm install && pnpm deploy:worker', 'Copied Worker upgrade command')"
+                @click="copyText('git pull origin main && pnpm install && pnpm deploy:worker', 'upgrade:worker')"
               >
-                <i class="ms-icon-sm" data-lucide="copy"></i>
+                <span class="ms-icon-wrap" x-show="!isCopied('upgrade:worker')">
+                  <i class="ms-icon-sm" data-lucide="copy"></i>
+                </span>
+                <span class="ms-icon-wrap ms-icon-ok" x-show="isCopied('upgrade:worker')" x-cloak>
+                  <i class="ms-icon-sm" data-lucide="check"></i>
+                </span>
                 <span>Copy</span>
               </button>
             </div>
@@ -1234,9 +1329,14 @@
               <button
                 class="ms-btn ms-btn-sm"
                 type="button"
-                @click="copyText('npm install -g @minorcell/mshare@latest', 'Copied CLI upgrade command')"
+                @click="copyText('npm install -g @minorcell/mshare@latest', 'upgrade:cli')"
               >
-                <i class="ms-icon-sm" data-lucide="copy"></i>
+                <span class="ms-icon-wrap" x-show="!isCopied('upgrade:cli')">
+                  <i class="ms-icon-sm" data-lucide="copy"></i>
+                </span>
+                <span class="ms-icon-wrap ms-icon-ok" x-show="isCopied('upgrade:cli')" x-cloak>
+                  <i class="ms-icon-sm" data-lucide="check"></i>
+                </span>
                 <span>Copy</span>
               </button>
             </div>

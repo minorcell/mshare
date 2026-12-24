@@ -59,10 +59,22 @@
     return (bytes / (1024 * 1024)).toFixed(2) + " MB";
   }
 
+  const STATUS_ORDER = {
+    active: 0,
+    expired: 1,
+    revoked: 2,
+  };
+
   function getStatus(item) {
     if (!item.enabled) return "revoked";
     if (item.expired) return "expired";
     return "active";
+  }
+
+  function compareShares(a, b) {
+    const rankDiff = STATUS_ORDER[getStatus(a)] - STATUS_ORDER[getStatus(b)];
+    if (rankDiff !== 0) return rankDiff;
+    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
   }
 
   function formatExpiry(expiresAt, expired) {
@@ -208,8 +220,10 @@
       statusFilter: "all",
       refreshing: false,
       cleaningUp: false,
-      busySlug: "",
+      busySlugs: {},
       openCopyMenuSlug: "",
+      copiedKey: "",
+      copiedTimer: null,
 
       // Version & update awareness state
       workerVersion: "",
@@ -309,17 +323,19 @@
       get filteredItems() {
         const query = this.search.trim().toLowerCase();
         const filter = this.statusFilter;
-        return this.items.filter(function (it) {
-          const st = getStatus(it);
-          if (filter !== "all" && st !== filter) return false;
-          if (!query) return true;
-          return (
-            it.slug.toLowerCase().includes(query) ||
-            String(it.description || "")
-              .toLowerCase()
-              .includes(query)
-          );
-        });
+        return this.items
+          .filter(function (it) {
+            const st = getStatus(it);
+            if (filter !== "all" && st !== filter) return false;
+            if (!query) return true;
+            return (
+              it.slug.toLowerCase().includes(query) ||
+              String(it.description || "")
+                .toLowerCase()
+                .includes(query)
+            );
+          })
+          .toSorted(compareShares);
       },
 
       get selectedItem() {
@@ -473,6 +489,25 @@
         this.$nextTick(refreshLucideIcons);
       },
 
+      isBusy: function (slug) {
+        return Boolean(this.busySlugs[slug]);
+      },
+
+      isCopied: function (key) {
+        return this.copiedKey === key;
+      },
+
+      markInPlaceDone: function (key, durationMs) {
+        const self = this;
+        this.copiedKey = key;
+        clearTimeout(this.copiedTimer);
+        this.copiedTimer = setTimeout(function () {
+          if (self.copiedKey === key) {
+            self.copiedKey = "";
+          }
+        }, durationMs || 1600);
+      },
+
       loadShares: async function (manual) {
         if (manual) this.refreshing = true;
         try {
@@ -490,7 +525,7 @@
             this.closeDrawer();
           }
           if (manual) {
-            this.showToast("Refreshed share list");
+            this.markInPlaceDone("topbar:refresh", 1200);
           }
         } catch (err) {
           if (err && err.code === "unauthorized") {
@@ -531,10 +566,12 @@
         }
       },
 
-      copyText: async function (text, message) {
+      copyText: async function (text, key) {
         try {
           await navigator.clipboard.writeText(text);
-          this.showToast(message);
+          if (key) {
+            this.markInPlaceDone(key, 1600);
+          }
         } catch {
           this.showToast("Clipboard copy failed", "danger");
         }
@@ -547,24 +584,23 @@
           return;
         }
         this.openCopyMenuSlug = "";
-        this.copyText(item.shareUrl, "Copied link for /" + item.slug + "/");
+        this.copyText(item.shareUrl, "row:" + item.slug);
       },
 
-      toggleEnabled: async function (item) {
-        if (this.busySlug === item.slug) return;
+      toggleEnabled: async function (item, event) {
+        if (this.busySlugs[item.slug]) return;
         const nextEnabled = !item.enabled;
-        this.busySlug = item.slug;
+        if (event && event.target) {
+          event.target.checked = item.enabled;
+        }
+        this.busySlugs[item.slug] = true;
         try {
           const updated = await api.patchShare(item.slug, { enabled: nextEnabled });
           this.replaceItem(updated);
-          if (!nextEnabled) {
-            this.showToast("/" + item.slug + "/ revoked — returns 410 Gone");
-          } else if (updated.expired) {
+          if (nextEnabled && updated.expired) {
             this.showToast(
               "/" + item.slug + "/ enabled, but it is still expired — extend in Manage",
             );
-          } else {
-            this.showToast("/" + item.slug + "/ is back online");
           }
         } catch (err) {
           if (err && err.code === "unauthorized") {
@@ -573,7 +609,7 @@
             this.showToast((err && err.message) || "Failed to update status", "danger");
           }
         } finally {
-          this.busySlug = "";
+          delete this.busySlugs[item.slug];
         }
       },
 
@@ -583,6 +619,7 @@
         });
         if (idx === -1) {
           this.items.unshift(updated);
+          this.$nextTick(refreshLucideIcons);
         } else {
           this.items.splice(idx, 1, updated);
         }

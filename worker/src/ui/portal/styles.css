@@ -235,6 +235,38 @@ button.ms-btn-danger:hover:not(:disabled) {
   flex-shrink: 0;
 }
 
+.ms-icon-xs {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.ms-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ms-icon-ok {
+  color: var(--ms-green);
+}
+
+button.ms-btn-primary .ms-icon-ok,
+a.ms-btn-primary .ms-icon-ok {
+  color: currentColor;
+}
+
+.ms-spin {
+  animation: ms-spin 0.8s linear infinite;
+}
+
+@keyframes ms-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Login view */
 .auth-shell {
   min-height: 100vh;
@@ -944,6 +976,14 @@ button.ms-btn-danger:hover:not(:disabled) {
   justify-content: space-between;
   gap: 12px;
   padding: 2px 0;
+}
+
+.switch-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  color: var(--ms-text-muted);
 }
 
 .switch-row-text {
